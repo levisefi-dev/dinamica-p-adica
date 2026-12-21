@@ -1,0 +1,301 @@
+<!DOCTYPE html>
+<html lang="es">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <title>Laboratorio Interactivo · Dinámica p-ádica en P¹(Qₚ)</title>
+    <link rel="stylesheet" href="style.css" />
+  </head>
+  <body>
+    <div class="app-shell">
+      <!-- Escenario principal con soporte pantalla dividida -->
+      <main class="stage" id="stage">
+        <!-- Panel izquierdo: Espacio de parámetros Mandelbrot (solo en modo mandelbrot) -->
+        <section class="pane mandel-pane hidden" id="mandelbrot-pane">
+          <canvas id="mandelbrot-canvas"></canvas>
+
+          <div class="hud-top-left">
+            <div class="hud-title">Mandelbrot p-ádico · z² + c</div>
+            <div class="hud-formula" id="mandel-hud-sub">Espacio de parámetros c ∈ P¹(Qₚ) · clic para inspeccionar</div>
+          </div>
+
+          <div class="inspector-pill hidden" id="mandel-hover-pill">
+            <div class="inspector-title">
+              <span id="mandel-hover-class">—</span>
+            </div>
+            <div class="inspector-orbit" id="mandel-hover-val"></div>
+          </div>
+
+          <div class="hud-legend mandel-legend" id="mandel-legend"></div>
+
+          <div class="hud-cam-bar">
+            <button class="cam-btn" id="btn-mandel-zp" type="button" title="Zoom al conjunto de Mandelbrot Zₚ">Zoom Zₚ</button>
+            <button class="cam-btn" id="btn-mandel-all" type="button" title="Ver también |c|ₚ > 1">Todo P¹</button>
+          </div>
+        </section>
+
+        <!-- Panel derecho (o pantalla completa): Dinámica f(z) en P¹(Qₚ) -->
+        <section class="pane dynamics-pane" id="dynamics-pane">
+          <canvas id="qp-canvas"></canvas>
+
+          <div class="hud-top-left">
+            <div class="hud-title" id="hud-title">Dinámica p-ádica · P¹(Qₚ)</div>
+            <div class="hud-formula" id="hud-formula">f(z) = (z² + 1) / (2z) · p = 5</div>
+          </div>
+
+          <div class="hud-top-right">
+            <div class="hud-iter" id="hud-iter">n = 0.00</div>
+            <div class="hud-iter-sub" id="hud-iter-sub">1,125 bolas · exacto mod p²⁴</div>
+          </div>
+
+          <div class="inspector-pill hidden" id="inspector-pill">
+            <div class="inspector-title">
+              <span id="inspector-head">Órbita seleccionada</span>
+              <button class="inline-reset" id="inspector-close" type="button">✕</button>
+            </div>
+            <div class="inspector-orbit" id="inspector-orbit"></div>
+          </div>
+
+          <div class="hud-legend" id="hud-legend"></div>
+
+          <div class="hud-cam-bar">
+            <button class="cam-btn" id="btn-cam-all" type="button" title="Encuadrar toda P¹(Qₚ)">Todo P¹</button>
+            <button class="cam-btn" id="btn-cam-zp" type="button" title="Acercar a Zₚ">Zoom Zₚ</button>
+            <button class="cam-btn" id="btn-export-png" type="button" title="Guardar captura PNG">PNG</button>
+          </div>
+        </section>
+      </main>
+
+      <!-- Panel de control interactivo -->
+      <aside class="sidebar">
+        <div class="brand-header">
+          <h1>Dinámica p-ádica</h1>
+          <span class="brand-tag">P¹(Qₚ) Lab</span>
+        </div>
+
+        <!-- Selector de modo -->
+        <div class="mode-tabs" id="mode-tabs">
+          <button class="mode-tab active" data-mode="dynamics" type="button">Dinámica f(z)</button>
+          <button class="mode-tab" data-mode="mandelbrot" type="button">Mandelbrot z²+c</button>
+        </div>
+
+        <!-- Controles exclusivos de Mandelbrot z² + c -->
+        <div class="mandel-controls hidden" id="mandelbrot-controls">
+          <section class="panel-card">
+            <div class="card-label">
+              <span>Parámetro c mod pⁿ</span>
+              <select id="mandel-prec-select" class="mini-select" aria-label="Precisión n">
+                <option value="4">mod p⁴</option>
+                <option value="6" selected>mod p⁶</option>
+                <option value="8">mod p⁸</option>
+                <option value="12">mod p¹²</option>
+              </select>
+            </div>
+            <div class="expr-row" id="mandel-c-row">
+              <span class="expr-prefix">c =</span>
+              <input
+                id="mandel-c-int"
+                type="text"
+                value="0"
+                spellcheck="false"
+                autocomplete="off"
+                aria-label="Parámetro c como entero grande mod p^n"
+              />
+            </div>
+            <div class="mandel-mod-meta" id="mandel-mod-meta">mod 15,625</div>
+            <div class="play-row">
+              <button class="ctrl-btn" id="btn-c-minus" type="button">−1</button>
+              <button class="ctrl-btn" id="btn-c-plus" type="button">+1</button>
+              <button class="ctrl-btn" id="btn-c-plusp" type="button">+p</button>
+              <button class="ctrl-btn" id="btn-c-rand" type="button">Azar</button>
+            </div>
+            <div class="slider-meta" style="margin-top:2px;">
+              <span>Dígitos base p (clic +1 mod p)</span>
+              <span class="mono-val" id="mandel-c-digits">…0000₅</span>
+            </div>
+            <div class="digit-steppers" id="mandel-digit-row"></div>
+          </section>
+
+          <section class="panel-card" id="mandel-class-card">
+            <div class="card-label">
+              <span>Clasificación dinámica</span>
+              <span class="mandel-badge" id="mandel-class-badge">—</span>
+            </div>
+            <div class="mandel-class-label" id="mandel-class-label">—</div>
+            <div class="mandel-metrics" id="mandel-metrics"></div>
+            <div class="mandel-orbit-box" id="mandel-crit-text"></div>
+            <label class="toggle-item" style="margin-top:2px;">
+              <input id="toggle-crit-orbit" type="checkbox" checked />
+              Mostrar órbita crítica (0 → c → …)
+            </label>
+          </section>
+
+          <section class="panel-card">
+            <div class="card-label">
+              <span>Puntos notables</span>
+            </div>
+            <div class="chip-grid" id="mandel-notable-chips"></div>
+          </section>
+        </div>
+
+        <!-- 1. Editor de función racional (modo dinámica) -->
+        <section class="panel-card dynamics-only">
+          <div class="card-label">
+            <span>Función racional</span>
+            <span class="badge-ok" id="expr-status">grado 2</span>
+          </div>
+          <div class="expr-row" id="expr-row">
+            <span class="expr-prefix">f(z) =</span>
+            <input
+              id="expr-input"
+              type="text"
+              value="(z^2 + a) / (b*z + c)"
+              spellcheck="false"
+              autocomplete="off"
+              aria-label="Fórmula de la función racional f(z)"
+            />
+          </div>
+          <div class="expr-error hidden" id="expr-error"></div>
+          <div class="expr-hint">
+            Variables: <b>z</b>, primo <b>p</b>, parámetros <b>a, b, c</b>. Soporta multiplicación implícita (<code>2z</code>) y potencias (<code>^</code> o <code>**</code>).
+          </div>
+        </section>
+
+        <!-- 2. Sliders de parámetros en vivo -->
+        <section class="panel-card dynamics-only">
+          <div class="card-label">
+            <span>Parámetros en vivo</span>
+            <button class="inline-reset" id="btn-reset-params" type="button">Restablecer</button>
+          </div>
+          <div class="param-row active" id="param-row-a">
+            <span class="param-name">a</span>
+            <input id="param-a" type="range" min="-12" max="12" step="1" value="1" />
+            <span class="param-val" id="param-a-val">1</span>
+          </div>
+          <div class="param-row active" id="param-row-b">
+            <span class="param-name">b</span>
+            <input id="param-b" type="range" min="-12" max="12" step="1" value="2" />
+            <span class="param-val" id="param-b-val">2</span>
+          </div>
+          <div class="param-row active" id="param-row-c">
+            <span class="param-name">c</span>
+            <input id="param-c" type="range" min="-12" max="12" step="1" value="0" />
+            <span class="param-val" id="param-c-val">0</span>
+          </div>
+        </section>
+
+        <!-- 3. Primo p e iteraciones -->
+        <section class="panel-card">
+          <div class="card-label">
+            <span>Primo p e iteraciones</span>
+          </div>
+          <div class="seg-group" id="prime-group">
+            <button class="seg-btn" data-p="3" type="button">p = 3</button>
+            <button class="seg-btn active" data-p="5" type="button">p = 5</button>
+            <button class="seg-btn" data-p="7" type="button">p = 7</button>
+            <button class="seg-btn" data-p="11" type="button">p = 11</button>
+          </div>
+          <div class="slider-pair">
+            <div class="slider-meta">
+              <span>Iteraciones</span>
+              <span class="mono-val" id="iters-val">6</span>
+            </div>
+            <input id="iters-slider" type="range" min="3" max="12" step="1" value="6" />
+          </div>
+        </section>
+
+        <!-- 4. Presets -->
+        <section class="panel-card dynamics-only">
+          <div class="card-label">
+            <span>Presets de dinámicas</span>
+          </div>
+          <select id="preset-select" aria-label="Seleccionar preset"></select>
+          <div class="chip-grid" id="preset-chips"></div>
+          <div class="preset-desc" id="preset-desc"></div>
+        </section>
+
+        <!-- 5. Reproducción -->
+        <section class="panel-card">
+          <div class="card-label">
+            <span>Reproducción</span>
+            <label class="toggle-item" style="text-transform:none; letter-spacing:0; font-size:11px;">
+              <input id="toggle-loop" type="checkbox" checked />
+              Bucle
+            </label>
+          </div>
+          <div class="play-row">
+            <button class="ctrl-btn primary" id="btn-play" type="button">⏸ Pausa</button>
+            <button class="ctrl-btn" id="btn-prev" type="button">−1</button>
+            <button class="ctrl-btn" id="btn-next" type="button">+1</button>
+            <button class="ctrl-btn" id="btn-reset-time" type="button">n = 0</button>
+          </div>
+          <div class="slider-pair">
+            <div class="slider-meta">
+              <span>Línea de tiempo (t)</span>
+              <span class="mono-val" id="time-val">0.00 / 6</span>
+            </div>
+            <input id="time-slider" type="range" min="0" max="6" step="0.01" value="0" />
+          </div>
+          <div class="slider-pair">
+            <div class="slider-meta">
+              <span>Velocidad</span>
+              <span class="mono-val" id="speed-val">0.75×</span>
+            </div>
+            <input id="speed-slider" type="range" min="0.2" max="2.5" step="0.05" value="0.75" />
+          </div>
+        </section>
+
+        <!-- 6. Color, densidad y capas visuales -->
+        <section class="panel-card">
+          <div class="card-label">
+            <span>Color y densidad</span>
+          </div>
+          <select id="color-scheme-select" aria-label="Esquema de color">
+            <option value="sectors" selected>Regiones + lóbulos en ∞</option>
+            <option value="regions">3 Regiones (|z|&lt;1, =1, &gt;1)</option>
+            <option value="rainbow_inf">Arcoíris por clase en ∞</option>
+            <option value="classic">Clásico Q_p.py</option>
+          </select>
+          <div class="slider-meta" style="margin-top:2px;">
+            <span>Densidad bosque ∞</span>
+          </div>
+          <div class="seg-group seg-3" id="density-group">
+            <button class="seg-btn" data-density="medium" type="button">Media</button>
+            <button class="seg-btn active" data-density="high" type="button">Alta</button>
+            <button class="seg-btn" data-density="ultra" type="button">Máx</button>
+          </div>
+          <div class="toggle-grid" style="margin-top:4px;">
+            <label class="toggle-item">
+              <input id="toggle-trails" type="checkbox" checked />
+              Estelas
+            </label>
+            <label class="toggle-item">
+              <input id="toggle-rings" type="checkbox" checked />
+              Anillos fractales
+            </label>
+            <label class="toggle-item">
+              <input id="toggle-backdrop" type="checkbox" checked />
+              Fondo Qₚ
+            </label>
+            <label class="toggle-item">
+              <input id="toggle-labels" type="checkbox" checked />
+              Etiquetas
+            </label>
+          </div>
+        </section>
+
+        <div class="shortcuts-note">
+          Rueda: zoom · Arrastrar: mover · Clic en bola: fijar órbita<br />
+          <kbd>Espacio</kbd> Play/Pausa · <kbd>←</kbd>/<kbd>→</kbd> Paso · <kbd>R</kbd> Inicio · <kbd>0</kbd> Encuadrar
+        </div>
+      </aside>
+    </div>
+
+    <script defer src="padic.js"></script>
+    <script defer src="parser.js"></script>
+    <script defer src="presets.js"></script>
+    <script defer src="mandelbrot.js"></script>
+    <script defer src="renderer.js"></script>
+    <script defer src="app.js"></script>
+  </body>
+</html>

@@ -1,0 +1,29 @@
+# Python
+__pycache__/
+*.py[cod]
+*$py.class
+*.egg-info/
+.venv/
+venv/
+env/
+
+# Editores e IDEs
+.vscode/
+.idea/
+*.swp
+*.swo
+
+# Sistema operativo
+Thumbs.db
+Desktop.ini
+desktop.ini
+.DS_Store
+
+# Exportaciones temporales / pruebas locales
+padic_lab_*.png
+padic_dynamics_custom_*.gif
+galeria_*/
+
+# Opcional: descomenta las siguientes líneas si no deseas versionar imágenes ni GIFs generados
+# *.gif
+# *.png
