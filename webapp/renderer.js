@@ -291,17 +291,17 @@
       const balls = this.balls;
       const showTrails = this.layers.trails && moving && u > 0.015;
       const showRings = this.layers.rings;
-      const denseScale = nPts > 2000 ? 0.78 : nPts > 1200 ? 0.88 : 1.0;
-      const trailAlphaFactor = nPts > 2000 ? 0.24 : nPts > 1200 ? 0.32 : 0.42;
+      const denseScale = nPts > 4000 ? 0.68 : nPts > 2000 ? 0.78 : nPts > 1200 ? 0.88 : 1.0;
+      const trailAlphaFactor = nPts > 4000 ? 0.18 : nPts > 2000 ? 0.24 : nPts > 1200 ? 0.32 : 0.42;
 
       const focusIdx = this.hoveredIdx >= 0 ? this.hoveredIdx : this.selectedIdx;
 
       // 1. Estelas curvas durante transición
       if (showTrails) {
-        const tailSteps = nPts > 2200 ? 4 : 6;
-        const uSpan = 0.28;
+        const tailSteps = nPts > 4000 ? 3 : nPts > 2200 ? 4 : 6;
+        const uSpan = 0.26;
         ctx.lineCap = "round";
-        ctx.lineWidth = nPts > 2200 ? 0.95 : 1.25;
+        ctx.lineWidth = nPts > 4000 ? 0.85 : nPts > 2200 ? 0.95 : 1.25;
         for (let i = 0; i < nPts; i++) {
           const inf0 = infArr[off0 + i] === 1;
           const inf1 = infArr[off1 + i] === 1;
@@ -382,12 +382,14 @@
           ctx.stroke();
         }
 
-        // Halo suave
-        const coreR = Math.max(1.45, Math.min(4.2, (1.15 + Math.sqrt(Math.max(wr, 0)) * 3.9) * denseScale));
-        ctx.fillStyle = rgbCss(ball.rgb, 0.24 * alpha * dimFactor);
-        ctx.beginPath();
-        ctx.arc(sx, sy, coreR * 2.05, 0, Math.PI * 2);
-        ctx.fill();
+        // Halo suave (se omite en bolas muy diminutas cuando hay >4,000 puntos para mantener 60 FPS limpios)
+        const coreR = Math.max(1.25, Math.min(4.2, (1.15 + Math.sqrt(Math.max(wr, 0)) * 3.9) * denseScale));
+        if (nPts <= 4000 || wr >= 0.035) {
+          ctx.fillStyle = rgbCss(ball.rgb, 0.24 * alpha * dimFactor);
+          ctx.beginPath();
+          ctx.arc(sx, sy, coreR * 2.05, 0, Math.PI * 2);
+          ctx.fill();
+        }
 
         // Núcleo luminoso
         ctx.fillStyle = rgbCss(ball.coreRgb, 0.92 * alpha * dimFactor);
