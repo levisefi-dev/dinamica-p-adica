@@ -281,7 +281,7 @@ export class LocalField {
     const naive=Array.from({length:this.f_K},(_,i)=>index/this.p**BigInt(i)%this.p);
     if (mode==="naive") return this.element(naive);
     if (mode!=="teichmuller") throw new RangeError("unknown digit mode");
-    if (index<2n || (this.f_K===1 && index===this.p-1n)) return this.element(index>1n?-1n:index);
+    if (index<2n || (this.p>2n && index===this.p-1n)) return this.element(index>1n?-1n:index);
     const order=this.q-1n;
     if (precision===null) {
       const exact=this.element(naive);

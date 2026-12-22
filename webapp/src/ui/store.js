@@ -63,6 +63,7 @@ function validate(source) {
 }
 
 function parseExactURLPayload(raw) {
+  JSON.parse(raw);
   const token=/[\t\n\r ]+|[{}\[\]:,]|"(?:[^"\\]|\\[\s\S])*"|\b(?:true|false|null)\b|(-?(?:0|[1-9]\d*)(?:\.\d+)?(?:[eE][+-]?\d+)?)/y;
   let normalized="";
   while (token.lastIndex<raw.length) {
@@ -72,7 +73,7 @@ function parseExactURLPayload(raw) {
     if (number!==undefined) {
       if (/[.eE]/.test(number)) throw new RangeError("floating-point literal not allowed");
       const value=Number(number);
-      normalized+=Number.isSafeInteger(value)&&String(value)===number?number:JSON.stringify(number);
+      normalized+=value===0?"0":Number.isSafeInteger(value)&&String(value)===number?number:JSON.stringify(number);
     } else {
       normalized+=match[0];
     }

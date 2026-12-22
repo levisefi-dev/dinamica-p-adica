@@ -253,11 +253,14 @@ export function registerContract(test,cases,presets) {
     const mockURL=raw=>({searchParams:{get:k=>k==="lab"?raw:null}});
     eq(fromURL(mockURL('{"v":1,"e":2,"E":[-3.0000000000000001,0,1]}')),DEFAULT_STATE);
     eq(fromURL(mockURL('{"v":1,"e":2,"E":[-3e0,0,1]}')),DEFAULT_STATE);
+    eq(fromURL(mockURL('{"v":1,"p":5,9007199254740993:0}')),DEFAULT_STATE);
+    eq(fromURL(mockURL('{"v":1,"steps":-0}')).steps,0);
     const okURL=fromURL(mockURL('{"v":1,"e":2,"E":[-3,0,1]}'));
     eq([okURL.e,okURL.E],[2,[-3,0,1]]);
     const bigURL=fromURL(mockURL('{"v":1,"e":2,"E":[9007199254740993,0,1]}'));
     eq(bigURL.E,["9007199254740993",0,1]);
     check(new LocalField(5).representative(2,"teichmuller",0).zero);
+    check(new LocalField(3,{f_K:2}).representative(2,"teichmuller").eq(-1n));
   });
   test("COD-03 · modular Teichmüller lifting completes the unramified orbit",()=>{
     const engine=new BigIntEngine(), t0=Date.now();

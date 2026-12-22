@@ -386,14 +386,22 @@ class OptionalOracles(unittest.TestCase):
             determinant = resultant(*f.raw_conjugate(M), d)
             expected = M.determinant**(d**2+d) * f.resultant
             self.assertEqual(k(str(determinant)), expected)
-            # Multiplier invariance for 2-cycles through infinity (1/z -> 1, 1/z^2 -> 0)
-            p_inf_to_0 = pari("u^2/(1+2*u)").deriv("u").subst("u", 0)
+            # Multiplier invariance in PARI via the 2-step return map at infinity and its conjugate
             f_inv = parse_rational("1/z", k)
             x_inf = ProjectivePoint(k, 1, 0)
-            self.assertEqual(multiplier(f_inv, x_inf, 2), k(str(pari("1"))))
-            self.assertEqual(multiplier(f_inv.conjugate(M), M(x_inf), 2), k(str(pari("1"))))
-            self.assertEqual(int(p_inf_to_0), 0)
-            self.assertEqual(multiplier(parse_rational("1/z^2", k), x_inf, 2), k(str(p_inf_to_0)))
+            ret_inv = pari("my(h = 1/w); 1 / subst(h, w, subst(h, w, 1/u))")
+            lam_inv = ret_inv.deriv("u").subst("u", 0)
+            ret_inv_conj = pari("my(g = (1/(5*w - 1) + 1)/5); 1 / subst(g, w, subst(g, w, 1/u))")
+            lam_inv_conj = ret_inv_conj.deriv("u").subst("u", 0)
+            self.assertEqual(multiplier(f_inv, x_inf, 2), k(str(lam_inv)))
+            self.assertEqual(multiplier(f_inv.conjugate(M), M(x_inf), 2), k(str(lam_inv_conj)))
+            f_sq = parse_rational("1/z^2", k)
+            ret_sq = pari("my(h = 1/w^2); 1 / subst(h, w, subst(h, w, 1/u))")
+            lam_sq = ret_sq.deriv("u").subst("u", 0)
+            ret_sq_conj = pari("my(g = (1/(5*w - 1)^2 + 1)/5); 1 / subst(g, w, subst(g, w, 1/u))")
+            lam_sq_conj = ret_sq_conj.deriv("u").subst("u", 0)
+            self.assertEqual(multiplier(f_sq, x_inf, 2), k(str(lam_sq)))
+            self.assertEqual(multiplier(f_sq.conjugate(M), M(x_inf), 2), k(str(lam_sq_conj)))
 
         with self.subTest(case="T2"):
             k, f = setup_case(CASES["T2"][0])

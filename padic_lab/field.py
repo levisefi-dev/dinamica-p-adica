@@ -271,7 +271,7 @@ class LocalField:
             return self(naive)
         if mode != "teichmuller":
             raise ValueError("unknown digit mode")
-        if index < 2 or (self.f_K == 1 and index == self.p - 1):
+        if index < 2 or (self.p > 2 and index == self.p - 1):
             return self(-1 if index > 1 else index)
         order = self.q - 1
         if precision is None:
