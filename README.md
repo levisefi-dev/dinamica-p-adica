@@ -55,7 +55,7 @@ Consulta la derivación completa y el análisis de cada familia en [`docs/MATHEM
 
 ### Discos de radio $1$ y el caso excepcional $p = 2$
 
-- **¿Por qué se ven "discos de radio $1$" en el Mandelbrot $p$-ádico?** Para $f_c(z) = z^2 + c$, todo parámetro con $|c|_p > 1$ escapa a $\infty$, así que el conjunto de Mandelbrot coincide exactamente con $\overline{D}(0, 1) = \mathbb{Z}_p$. Como la reducción $\bar{f}_{c_0}(z) = z^2 + c_0 \bmod p$ solo depende del primer dígito, la clase dinámica ($\mu$, $k$, $\lambda \bmod p$) es **constante en cada disco abierto de radio $1$** ($D(c_0, 1)^- = c_0 + p\mathbb{Z}_p$), estratificado en subdiscos concéntricos hacia centros superatractores o puntos Misiurewicz.
+- **¿Por qué se ven "discos de radio $1$" en el Mandelbrot $p$-ádico?** Para $f_c(z) = z^2 + c$, todo parámetro con $|c|_p > 1$ escapa a $\infty$, así que el conjunto de Mandelbrot coincide exactamente con $\overline{D}(0, 1) = \mathbb{Z}_p$. Como la reducción $\bar{f}_{c_0}(z) = z^2 + c_0 \bmod p$ solo depende del primer dígito, la clase dinámica ($\mu$, $k$, $\lambda \bmod p$) es **constante en cada disco abierto de radio $1$** ($D(c_0, 1)^- = c_0 + p\mathbb{Z}_p$), estratificado en subdiscos concéntricos hacia centros superatractores o parámetros estrictamente pre-periódicos.
 - **¿Por qué $p = 2$ no admite una visualización análoga?** Esta construcción requiere un primo impar $p \ge 3$ por tres razones:
   1. **Geométrica:** en $p = 2$, $p - 1 = 1$, así que el empaquetado `1 / sin(π / (p − 1))` tiene una singularidad y el fractal degenera en un peine asimétrico.
   2. **Algebraica:** $+1 \equiv -1 \pmod 2$, no existen dígitos balanceados ni simetría impar $\iota(-x) = -\iota(x)$, y $\mathbb{Z}_2^\times \cong \{\pm 1\} \times (1 + 4\mathbb{Z}_2)$ no es cíclico.
@@ -157,7 +157,7 @@ python Qp_dynamics.py
 | `implosion_2cycle` | 6 | $\frac{z^2-1}{z^2+1}$ | Todo el bosque $\infty$ implosiona hacia el ciclo superatractivo $0 \leftrightarrow -1$. |
 | `lattes` | 6 | $\frac{(z^2+1)^2}{4z(z^2-1)}$ | Mapa de Lattès de la curva elíptica $y^2 = x^3 - x$; refleja $\infty$ a $180^\circ$. |
 | `horseshoe` | 5 | $\frac{z^2-1}{pz}$ | Herradura de Smale no arquimediana: mezcla caótica de $\pm 1$ sobre $\mathbb{Z}_p$. |
-| `basilica` | 6 | $z^2 - 1$ | Ciclo superatractivo $0 \leftrightarrow -1$, remolino parabólico en $-2$ y escape cuadrático. |
+| `basilica` | 6 | $z^2 - 1$ | Ciclo superatractivo $0 \leftrightarrow -1$, remolino indiferente en $-2$ y escape cuadrático. |
 
 ### Ejemplos de uso
 
@@ -191,7 +191,7 @@ python Qp_dynamics.py --expr "(z^2 + p)/(z^2 - 1)" --p 5 --iters 6
   - **Arcoíris por clase en $\infty$:** alinea el matiz de cada clase residual en unidades y en $\infty$.
   - **Clásico `Q_p.py`:** `magma`, `hsv` y `ocean`.
 - **Densidad configurable del bosque en $\infty$:** **Media**, **Alta** *(por defecto: 729 bolas en $p=3$, 3,125 en $p=5$, 2,401 en $p=7$, 1,331 en $p=11$)* y **Máx** (añade la segunda capa $v_p(1/z)=2$).
-- **Explorador de Mandelbrot $p$-ádico (`Mandelbrot z²+c`):** vista a pantalla dividida que clasifica el espacio de parámetros $c \in \mathbb{P}^1(\mathbb{Q}_p)$ (calculado como entero grande `BigInt` mod $p^n$) según su órbita crítica con **3 modos de coloración instantáneos**: **por período $k$ (`mod p`)** *(por defecto, ideal para comparar con el Mandelbrot complejo)*, **cascada de períodos (`mod p²`)** *(revela los saltos de multiplicación de período $k \cdot \operatorname{ord}_p(\lambda)$ y $k \cdot p$)* y **por tipo dinámico** (atractores, Siegel, parabólicos, escape). Al hacer clic en cualquier parámetro $c$ —o editar sus dígitos base-$p$ / puntos notables como el centro de período 3 levantado por Hensel— el canvas derecho anima al instante $f_c(z) = z^2 + c$ con su órbita crítica trazada en dorado.
+- **Explorador de Mandelbrot $p$-ádico (`Mandelbrot z²+c`):** vista a pantalla dividida que clasifica el espacio de parámetros $c \in \mathbb{P}^1(\mathbb{Q}_p)$ (calculado como entero grande `BigInt` mod $p^n$) según su órbita crítica con **3 modos de coloración instantáneos**: **por período $k$ (`mod p`)** *(por defecto, ideal para comparar con el Mandelbrot complejo)*, **cascada de períodos (`mod p²`)** *(revela los saltos de multiplicación de período $k \cdot \operatorname{ord}_p(\lambda)$ y $k \cdot p$)* y **por tipo de ciclo** (atractores, indiferentes con $\lambda \not\equiv 1$, indiferentes con $\lambda \equiv 1$, escape). Al hacer clic en cualquier parámetro $c$ —o editar sus dígitos base-$p$ / puntos notables como el centro de período 3 levantado por Hensel— el canvas derecho anima al instante $f_c(z) = z^2 + c$ con su órbita crítica trazada en dorado.
 - **Atajos:** <kbd>Espacio</kbd> Play/Pausa · <kbd>←</kbd>/<kbd>→</kbd> Paso `−1`/`+1` · <kbd>R</kbd> Reiniciar a `n = 0` · <kbd>0</kbd> Encuadrar todo · **Rueda** zoom · **Arrastrar** mover · **Clic en bola** fijar órbita e inspeccionar dígitos $p$-ádicos.
 
 ### Experimentos sugeridos

@@ -43,8 +43,8 @@
     ["#ff3d9a", "Atractor k=2"],
     ["#34d399", "Atractor k=3"],
     ["#ff7b54", "Atractor k≥4"],
-    ["#a78bfa", "Siegel (indif.)"],
-    ["#22d3ee", "Parabólico"],
+    ["#a78bfa", "Ciclo indif. (λ≢1)"],
+    ["#22d3ee", "Ciclo indif. (λ≡1)"],
     ["#475569", "Escapa (|c|ₚ>1)"],
   ];
 
@@ -276,7 +276,7 @@
       };
     }
 
-    // Subcaso 2b: μ > 0 => indiferente (Siegel) o parabólico, con cascada de períodos mod p² y p³
+    // Subcaso 2b: μ > 0 => ciclo indiferente (λ ≢ 0 mod p), con cascada de períodos mod p² y p³
     const p2 = p * p;
     const p3 = p2 * p;
     const periodModP2 = exactCyclePeriodMod(Number(cBig % BigInt(p2)), p2);
@@ -298,8 +298,8 @@
       const rgb = hsvToRgbLocal(188 / 360, 0.82 - 0.36 * glow, 0.68 + 0.32 * glow);
       return {
         category: "parabolic",
-        label: "Parabólico / Misiurewicz · k = " + k,
-        shortLabel: "Parabólico k=" + k,
+        label: "Ciclo indiferente (λ ≡ 1) · k = " + k,
+        shortLabel: "Indif. λ≡1 (k=" + k + ")",
         preperiod: mu,
         period: k,
         periodModP2,
@@ -314,13 +314,13 @@
       };
     }
 
-    // Indiferente (Siegel): violeta -> índigo con brillo hacia puntos Misiurewicz
+    // Ciclo indiferente con λ ≢ 1 mod p: violeta -> índigo según cercanía al ciclo exacto
     const hue = (254 + ((ord - 2) * 12) % 36) / 360;
     const rgb = hsvToRgbLocal(hue, 0.78 - 0.34 * glow, 0.64 + 0.36 * glow);
     return {
       category: "indiff",
-      label: "Indiferente (Siegel) · k = " + k,
-      shortLabel: "Siegel k=" + k + " (ord " + ord + ")",
+      label: "Ciclo indiferente (ord " + ord + ") · k = " + k,
+      shortLabel: "Indif. k=" + k + " (ord " + ord + ")",
       preperiod: mu,
       period: k,
       periodModP2,
@@ -387,9 +387,9 @@
     }
 
     list.push({
-      id: "misiurewicz",
-      label: "−2 (Misiurewicz)",
-      desc: "Pre-periódico exacto: 0 → −2 → 2 → 2",
+      id: "preperiodic",
+      label: "−2 (pre-periódico)",
+      desc: "Órbita crítica pre-periódica exacta: 0 → −2 → 2 → 2",
       X: mod - 2n,
       Y: 1n,
     });
