@@ -67,7 +67,6 @@
 
   function hueForPeriod(per) {
     if (PERIOD_HUES[per] !== undefined) return PERIOD_HUES[per];
-    // Ángulo áureo para períodos grandes y distintos sin colisiones visuales
     return ((per * 0.61803398875 + 0.17) % 1 + 1) % 1;
   }
 
@@ -78,13 +77,20 @@
 
   function colorForMandelParam(cls, colorMode) {
     const mode = colorMode || "period";
-    if (mode === "type") return cls.rgb;
-
-    if (cls.category === "escape") {
+    if (mode === "type" || cls.category === "escape") {
       return cls.rgb;
     }
 
     const glow = Math.min(1, Math.max(0, (cls.depthVal - 1) / 5));
+
+    if (mode === "period_p3") {
+      const p3 = cls.periodModP3 || cls.periodModP2 || cls.period;
+      const hue = hueForPeriod(p3);
+      const isAttr = cls.preperiod === 0;
+      const sat = isAttr ? 0.88 - 0.30 * glow : 0.74 - 0.24 * glow;
+      const val = isAttr ? 0.74 + 0.26 * glow : 0.68 + 0.32 * glow;
+      return hsvToRgbLocal(hue, sat, val);
+    }
 
     if (mode === "period_p2") {
       const p2 = cls.periodModP2 || cls.period;
@@ -116,13 +122,17 @@
       const cls = params[i].cls;
       if (cls.category === "escape") {
         hasEscape = true;
+      } else if (mode === "period_p3") {
+        seen.add(cls.periodModP3);
+      } else if (mode === "period_p2") {
+        seen.add(cls.periodModP2);
       } else {
-        seen.add(mode === "period_p2" ? cls.periodModP2 : cls.period);
+        seen.add(cls.period);
       }
     }
 
     const sorted = Array.from(seen).sort((a, b) => a - b);
-    const prefix = mode === "period_p2" ? "P₂=" : "k=";
+    const prefix = mode === "period_p3" ? "P₃=" : mode === "period_p2" ? "P₂=" : "k=";
     const maxItems = 8;
     const items = [];
     for (let i = 0; i < sorted.length && i < maxItems; i++) {
@@ -138,17 +148,34 @@
     return items;
   }
 
-  // Detección exacta del período de z_{n+1} = z_n^2 + c (mod M) mediante Floyd o Map
+  // -------------------------------------------------------------------------
+  // Detección exacta de período mod M con tablas Int32Array reutilizables
+  // (cero asignaciones por llamada, ultra rápido para muestreo adaptativo)
+  // -------------------------------------------------------------------------
+  let stampTable = new Int32Array(2048);
+  let stepTable = new Int32Array(2048);
+  let stampId = 1;
+
   function exactCyclePeriodMod(cMod, M) {
-    const seen = new Map();
+    if (M > stampTable.length) {
+      stampTable = new Int32Array(M + 64);
+      stepTable = new Int32Array(M + 64);
+    }
+    stampId++;
+    if (stampId > 0x70000000) {
+      stampTable.fill(0);
+      stampId = 1;
+    }
+    const id = stampId;
     let z = 0;
     let step = 0;
-    while (!seen.has(z)) {
-      seen.set(z, step);
+    while (stampTable[z] !== id) {
+      stampTable[z] = id;
+      stepTable[z] = step;
       z = (z * z + cMod) % M;
       step++;
     }
-    return step - seen.get(z);
+    return step - stepTable[z];
   }
 
   // -------------------------------------------------------------------------
@@ -157,13 +184,13 @@
 
   function makeQuadEvaluator(Xc, Yc) {
     return function evalQuad(X, Y) {
-      // f_c(X/Y) = X²/Y² + Xc/Yc = (X² Yc + Xc Y²) / (Y² Yc)
       const y2 = Y * Y;
       return [X * X * Yc + Xc * y2, y2 * Yc];
     };
   }
 
-  function classifyQuadParam(Xc, Yc, geom) {
+  function classifyQuadParam(Xc, Yc, geom, opts) {
+    const includeOrbit = !opts || opts.includeOrbit !== false;
     const p = geom.p;
     const pBig = geom.pBig;
     const mod = geom.mod;
@@ -171,15 +198,17 @@
     const [nx, ny] = normalizeHomogeneous(Xc, Yc, pBig, mod, prec);
     const region = geom.classifyRegion(nx, ny);
 
-    // Órbita crítica exacta en coordenadas homogéneas (primeros 10 pasos)
-    const evalQ = makeQuadEvaluator(nx, ny);
-    const critOrbit = [{ X: 0n, Y: 1n }];
-    let ox = 0n;
-    let oy = 1n;
-    for (let s = 0; s < 10; s++) {
-      const [rx, ry] = evalQ(ox, oy);
-      [ox, oy] = normalizeHomogeneous(rx, ry, pBig, mod, prec);
-      critOrbit.push({ X: ox, Y: oy });
+    let critOrbit = null;
+    if (includeOrbit) {
+      const evalQ = makeQuadEvaluator(nx, ny);
+      critOrbit = [{ X: 0n, Y: 1n }];
+      let ox = 0n;
+      let oy = 1n;
+      for (let s = 0; s < 10; s++) {
+        const [rx, ry] = evalQ(ox, oy);
+        [ox, oy] = normalizeHomogeneous(rx, ry, pBig, mod, prec);
+        critOrbit.push({ X: ox, Y: oy });
+      }
     }
 
     // Caso 1: |c|_p > 1  =>  la órbita crítica escapa a ∞ (fuera del Mandelbrot p-ádico)
@@ -211,15 +240,21 @@
     const cModP = Number(cBig % pBig);
 
     // Órbita reducida módulo p: z_0 = 0, z_{j+1} = z_j² + c mod p
-    const seen = new Map();
+    stampId++;
+    if (stampId > 0x70000000) {
+      stampTable.fill(0);
+      stampId = 1;
+    }
+    const id = stampId;
     const redOrbit = [];
     let z = 0;
-    while (!seen.has(z)) {
-      seen.set(z, redOrbit.length);
+    while (stampTable[z] !== id) {
+      stampTable[z] = id;
+      stepTable[z] = redOrbit.length;
       redOrbit.push(z);
       z = (z * z + cModP) % p;
     }
-    const mu = seen.get(z);
+    const mu = stepTable[z];
     const k = redOrbit.length - mu;
 
     // Multiplicador del ciclo reducido: λ = ∏ (2 z_{mu+j}) mod p
@@ -314,7 +349,6 @@
       };
     }
 
-    // Ciclo indiferente con λ ≢ 1 mod p: violeta -> índigo según cercanía al ciclo exacto
     const hue = (254 + ((ord - 2) * 12) % 36) / 360;
     const rgb = hsvToRgbLocal(hue, 0.78 - 0.34 * glow, 0.64 + 0.36 * glow);
     return {
@@ -421,89 +455,171 @@
   }
 
   // -------------------------------------------------------------------------
-  // Muestreo denso del espacio de parámetros c ∈ P¹(Q_p)
+  // Muestreador adaptativo BFS por viewport (subdiscos simétricos hasta mod p⁸)
   // -------------------------------------------------------------------------
 
-  function enumerateCodes(geom, depth) {
-    const out = [];
-    function rec(level, prefix) {
-      if (level === depth) {
-        out.push(prefix);
-        return;
+  const RES_CONFIG = {
+    normal: { maxPoints: 3800, minRadiusPx: 3.0, maxDepth: 7 },
+    high: { maxPoints: 7500, minRadiusPx: 1.5, maxDepth: 8 },
+    ultra: { maxPoints: 16000, minRadiusPx: 0.85, maxDepth: 8 },
+  };
+
+  function ballScreenMetrics(node, view) {
+    let wx = node.cx;
+    let wy = node.cy;
+    let wr = node.r;
+    if (node.isInf) {
+      const d2 = node.cx * node.cx + node.cy * node.cy;
+      const denom = d2 - node.r * node.r;
+      if (Math.abs(denom) < 1e-9) {
+        return { wx: 0, wy: 0, wr: 0, sx: -99999, sy: -99999, sr: 0, visible: false };
       }
-      rec(level + 1, prefix.concat(0));
-      for (let k = 0; k < geom.residueOrder.length; k++) {
-        rec(level + 1, prefix.concat(geom.residueOrder[k]));
-      }
+      wx = node.cx / denom;
+      wy = -node.cy / denom;
+      wr = Math.abs(node.r / denom);
     }
-    rec(0, []);
-    return out;
+    const sx = view.width * 0.5 + (wx - view.cx) * view.ppu;
+    const sy = view.height * 0.5 - (wy - view.cy) * view.ppu;
+    const sr = wr * view.ppu;
+    const pad = 28;
+    const visible = sx + sr >= -pad && sx - sr <= view.width + pad && sy + sr >= -pad && sy - sr <= view.height + pad;
+    return { wx, wy, wr, sx, sy, sr, visible };
   }
 
-  function digitsToBigInt(digits, pBig, startPow) {
-    let val = 0n;
-    let pow = pBig ** BigInt(startPow);
-    for (let i = 0; i < digits.length; i++) {
-      val += BigInt(digits[i]) * pow;
-      pow *= pBig;
-    }
-    return val;
-  }
-
-  function sampleMandelbrotSpace(geom) {
+  function sampleMandelbrotViewport(geom, view, resMode) {
+    const cfg = RES_CONFIG[resMode] || RES_CONFIG.high;
     const p = geom.p;
     const pBig = geom.pBig;
     const mod = geom.mod;
     const prec = geom.prec;
+    const scale = geom.scale;
+    const factor = geom.factor;
+    const digitsAll = [0].concat(geom.residueOrder);
 
-    const zpDepth = p === 3 ? 5 : p === 5 ? 4 : p === 7 ? 3 : 2;
-    const infDepth = p === 3 ? 4 : p === 5 ? 3 : p === 7 ? 2 : 1;
+    // Precomputar potencias de p para construir cChild / wChild rápido
+    const pPow = new Array(cfg.maxDepth + 3);
+    pPow[0] = 1n;
+    for (let i = 1; i < pPow.length; i++) pPow[i] = pPow[i - 1] * pBig;
 
-    const zpCodes = enumerateCodes(geom, zpDepth);
-    const infCodes = enumerateCodes(geom, infDepth);
-    const params = [];
-
-    function pushParam(Xraw, Yraw) {
-      const [X, Y] = normalizeHomogeneous(Xraw, Yraw, pBig, mod, prec);
-      const emb = geom.embedPoint(X, Y);
-      const cls = classifyQuadParam(X, Y, geom);
-      params.push({
-        X,
-        Y,
-        re: emb.re,
-        im: emb.im,
-        r: emb.r,
-        atInf: emb.atInf,
-        region: emb.region,
-        cls,
+    // Semillas de nivel 0: centro 0, p-1 unidades en Z_p, y p-1 lóbulos de primer nivel en ∞
+    let frontier = [{ cx: 0, cy: 0, r: geom.r0, val: 0n, depth: 0, isInf: false }];
+    for (let k = 0; k < geom.residueOrder.length; k++) {
+      const d0 = geom.residueOrder[k];
+      frontier.push({
+        cx: geom.teichRe.get(d0),
+        cy: geom.teichIm.get(d0),
+        r: geom.r0,
+        val: modPos(BigInt(d0), mod),
+        depth: 0,
+        isInf: false,
       });
     }
 
-    // 1. Disco central c ∈ p Z_p
-    for (let i = 0; i < zpCodes.length; i++) {
-      const c = digitsToBigInt(zpCodes[i], pBig, 1);
-      pushParam(c, 1n);
+    const rInf0 = geom.r0 * scale;
+    const rhoInf0 = rInf0 * factor;
+    for (let k = 0; k < geom.residueOrder.length; k++) {
+      const a1 = geom.residueOrder[k];
+      frontier.push({
+        cx: rhoInf0 * geom.teichRe.get(a1),
+        cy: rhoInf0 * geom.teichIm.get(a1),
+        r: rInf0,
+        val: modPos(BigInt(a1) * pBig, mod),
+        depth: 0,
+        isInf: true,
+      });
     }
 
-    // 2. Discos unitarios c ∈ Z_p^*
-    for (let k = 0; k < p - 1; k++) {
-      const d0 = BigInt(geom.residueOrder[k]);
-      for (let i = 0; i < zpCodes.length; i++) {
-        const c = d0 + digitsToBigInt(zpCodes[i], pBig, 1);
-        pushParam(c, 1n);
+    const guideRings = [];
+    let maxDepthReached = 0;
+
+    // Expansión BFS simétrica nivel por nivel dentro del viewport visible
+    for (let level = 0; level < cfg.maxDepth; level++) {
+      const vis = [];
+      const toExpand = [];
+      const keep = [];
+
+      for (let i = 0; i < frontier.length; i++) {
+        const node = frontier[i];
+        const m = ballScreenMetrics(node, view);
+        if (!m.visible) continue;
+        vis.push(node);
+        // Expandir solo discos que aún tengan tamaño apreciable en pantalla
+        if (m.sr >= cfg.minRadiusPx) {
+          toExpand.push({ node, m });
+        } else {
+          keep.push(node);
+        }
       }
-    }
 
-    // 3. Región de escape |c|_p > 1 (capa v_p(1/c) = 1)
-    for (let k = 0; k < p - 1; k++) {
-      const a1 = BigInt(geom.residueOrder[k]) * pBig;
-      for (let i = 0; i < infCodes.length; i++) {
-        const w = a1 + digitsToBigInt(infCodes[i], pBig, 2);
-        pushParam(1n, w);
+      if (toExpand.length === 0) break;
+
+      const projectedCount = keep.length + toExpand.length * p;
+      if (projectedCount > cfg.maxPoints) {
+        // Si ningún disco se ha expandido todavía (p.ej. p grande), conservamos este nivel
+        frontier = vis;
+        break;
       }
+
+      // Guardar los discos padre como anillos guía sutiles
+      const nextFrontier = keep.slice();
+      for (let i = 0; i < toExpand.length; i++) {
+        const { node, m } = toExpand[i];
+        if (m.sr >= 5.0 && m.wr < 20) {
+          guideRings.push({ cx: m.wx, cy: m.wy, r: m.wr, isInf: node.isInf });
+        }
+        const rSub = node.r * scale;
+        const rho = rSub * factor;
+        const powIdx = node.isInf ? node.depth + 2 : node.depth + 1;
+        const stepPow = pPow[powIdx];
+
+        for (let j = 0; j < digitsAll.length; j++) {
+          const d = digitsAll[j];
+          const ncx = d === 0 ? node.cx : node.cx + rho * geom.teichRe.get(d);
+          const ncy = d === 0 ? node.cy : node.cy + rho * geom.teichIm.get(d);
+          const nVal = d === 0 ? node.val : modPos(node.val + BigInt(d) * stepPow, mod);
+          nextFrontier.push({
+            cx: ncx,
+            cy: ncy,
+            r: rSub,
+            val: nVal,
+            depth: node.depth + 1,
+            isInf: node.isInf,
+          });
+        }
+      }
+
+      frontier = nextFrontier;
+      maxDepthReached = level + 1;
     }
 
-    return params;
+    // Clasificar las hojas finales (sin calcular la órbita homogénea de 10 pasos para velocidad máxima)
+    const params = new Array(frontier.length);
+    for (let i = 0; i < frontier.length; i++) {
+      const node = frontier[i];
+      const X = node.isInf ? 1n : node.val;
+      const Y = node.isInf ? node.val : 1n;
+      const m = ballScreenMetrics(node, view);
+      const cls = classifyQuadParam(X, Y, geom, { includeOrbit: false });
+      params[i] = {
+        X,
+        Y,
+        re: m.wx,
+        im: m.wy,
+        r: m.wr,
+        atInf: false,
+        region: node.isInf ? "inf" : X % pBig === 0n ? "center" : "unit",
+        depth: node.depth,
+        cls,
+      };
+    }
+
+    return { params, guideRings, maxDepthReached };
+  }
+
+  // Wrapper retrocompatible que devuelve directamente el arreglo de parámetros
+  function sampleMandelbrotSpace(geom) {
+    const view = { cx: 0, cy: 0, ppu: 180, width: 640, height: 640 };
+    return sampleMandelbrotViewport(geom, view, "normal").params;
   }
 
   // -------------------------------------------------------------------------
@@ -520,6 +636,7 @@
 
       this.geom = null;
       this.params = [];
+      this.guideRings = [];
       this.backdropCircles = [];
       this.colorMode = "period";
       this.width = 600;
@@ -548,12 +665,31 @@
       this.bgDirty = true;
     }
 
-    setData(geom, params, backdropCircles) {
+    getViewState() {
+      return {
+        cx: this.cam.cx,
+        cy: this.cam.cy,
+        zoom: this.cam.zoom,
+        ppu: this.pixelsPerUnit(),
+        width: this.width,
+        height: this.height,
+      };
+    }
+
+    setData(geom, payload, backdropCircles) {
       this.geom = geom;
-      this.params = params;
-      this.backdropCircles = backdropCircles || [];
-      this.lastScreenX = new Float32Array(params.length);
-      this.lastScreenY = new Float32Array(params.length);
+      if (Array.isArray(payload)) {
+        this.params = payload;
+        this.guideRings = [];
+      } else {
+        this.params = payload.params || [];
+        this.guideRings = payload.guideRings || [];
+      }
+      if (backdropCircles !== undefined) {
+        this.backdropCircles = backdropCircles || [];
+      }
+      this.lastScreenX = new Float32Array(this.params.length);
+      this.lastScreenY = new Float32Array(this.params.length);
       this.hoveredIdx = -1;
       this.bgDirty = true;
     }
@@ -610,7 +746,7 @@
 
     zoomAtScreen(screenX, screenY, factor) {
       const before = this.screenToWorld(screenX, screenY);
-      this.cam.zoom = Math.max(0.45, Math.min(90, this.cam.zoom * factor));
+      this.cam.zoom = Math.max(0.45, Math.min(50000, this.cam.zoom * factor));
       const ppu = this.pixelsPerUnit();
       this.cam.cx = before.x - (screenX - this.width * 0.5) / ppu;
       this.cam.cy = before.y + (screenY - this.height * 0.5) / ppu;
@@ -619,7 +755,7 @@
 
     pickParam(sx, sy) {
       let best = -1;
-      let bestD2 = 22 * 22;
+      let bestD2 = 18 * 18;
       for (let i = 0; i < this.params.length; i++) {
         const dx = this.lastScreenX[i] - sx;
         const dy = this.lastScreenY[i] - sy;
@@ -650,22 +786,24 @@
       const cxCam = this.cam.cx;
       const cyCam = this.cam.cy;
 
-      // 1. Anillos guía sutiles del espacio de parámetros
+      // 1. Anillos guía adaptativos (se ven incluso a zoom 10,000×)
       ctx.lineWidth = 0.7;
-      for (let i = 0; i < this.backdropCircles.length; i++) {
-        const c = this.backdropCircles[i];
+      const ringList = this.guideRings.length > 0 ? this.guideRings : this.backdropCircles;
+      for (let i = 0; i < ringList.length; i++) {
+        const c = ringList[i];
         const sx = halfW + (c.cx - cxCam) * ppu;
         const sy = halfH - (c.cy - cyCam) * ppu;
         const sr = c.r * ppu;
-        if (sr < 3.0 || sr > w * 2) continue;
+        if (sr < 3.5 || sr > w * 2.5) continue;
         if (sx + sr < -4 || sx - sr > w + 4 || sy + sr < -4 || sy - sr > h + 4) continue;
-        ctx.strokeStyle = c.layer === "inf" ? "rgba(100,116,139,0.16)" : "rgba(148,163,184,0.18)";
+        ctx.strokeStyle = c.isInf || c.layer === "inf" ? "rgba(100,116,139,0.16)" : "rgba(148,163,184,0.18)";
         ctx.beginPath();
         ctx.arc(sx, sy, sr, 0, Math.PI * 2);
         ctx.stroke();
       }
 
-      // 2. Parámetros clasificados con el esquema activo (período / cascada p² / tipo)
+      // 2. Parámetros clasificados con el esquema activo
+      const dense = this.params.length > 5000;
       for (let i = 0; i < this.params.length; i++) {
         const pt = this.params[i];
         const sx = halfW + (pt.re - cxCam) * ppu;
@@ -683,41 +821,43 @@
 
         const dVal = pt.cls.depthVal;
         const isHot = pt.region !== "inf" && dVal >= 3;
-        const sr = Math.max(1.8, Math.min(8.5, pt.r * ppu * 0.85));
+        const sr = Math.max(dense ? 1.35 : 1.7, Math.min(8.0, pt.r * ppu * 0.85));
 
         if (isHot) {
-          ctx.fillStyle = rgbCss(rgb, 0.36);
+          ctx.fillStyle = rgbCss(rgb, 0.34);
           ctx.beginPath();
-          ctx.arc(sx, sy, sr * 2.15, 0, Math.PI * 2);
+          ctx.arc(sx, sy, sr * 2.05, 0, Math.PI * 2);
           ctx.fill();
-        } else {
+        } else if (!dense || sr >= 2.1) {
           ctx.fillStyle = rgbCss(rgb, 0.20);
           ctx.beginPath();
-          ctx.arc(sx, sy, sr * 1.48, 0, Math.PI * 2);
+          ctx.arc(sx, sy, sr * 1.45, 0, Math.PI * 2);
           ctx.fill();
         }
 
         ctx.fillStyle = rgbCss(coreRgb, pt.region === "inf" ? 0.65 : 0.95);
         ctx.beginPath();
-        ctx.arc(sx, sy, Math.max(1.6, sr * 0.84), 0, Math.PI * 2);
+        ctx.arc(sx, sy, Math.max(1.25, sr * 0.82), 0, Math.PI * 2);
         ctx.fill();
       }
 
-      // 3. Etiquetas de regiones en el espacio de parámetros
-      const anchors = this.geom.getLabelAnchors("classic");
-      ctx.font = "600 10.5px 'Inter', 'Segoe UI', sans-serif";
-      ctx.textAlign = "center";
-      ctx.textBaseline = "middle";
-      for (let i = 0; i < anchors.length; i++) {
-        const lb = anchors[i];
-        const sx = halfW + (lb.x - cxCam) * ppu;
-        const sy = halfH - (lb.y - cyCam) * ppu;
-        if (sx < -30 || sx > w + 30 || sy < -20 || sy > h + 20) continue;
-        ctx.fillStyle = "#cbd5e1";
-        ctx.globalAlpha = 0.72;
-        ctx.fillText(lb.text, sx, sy);
+      // 3. Etiquetas de regiones (solo cuando el zoom no es muy profundo)
+      if (this.cam.zoom < 18) {
+        const anchors = this.geom.getLabelAnchors("classic");
+        ctx.font = "600 10.5px 'Inter', 'Segoe UI', sans-serif";
+        ctx.textAlign = "center";
+        ctx.textBaseline = "middle";
+        for (let i = 0; i < anchors.length; i++) {
+          const lb = anchors[i];
+          const sx = halfW + (lb.x - cxCam) * ppu;
+          const sy = halfH - (lb.y - cyCam) * ppu;
+          if (sx < -30 || sx > w + 30 || sy < -20 || sy > h + 20) continue;
+          ctx.fillStyle = "#cbd5e1";
+          ctx.globalAlpha = 0.72;
+          ctx.fillText(lb.text, sx, sy);
+        }
+        ctx.globalAlpha = 1.0;
       }
-      ctx.globalAlpha = 1.0;
 
       this.bgDirty = false;
     }
@@ -734,10 +874,10 @@
       if (this.hoveredIdx >= 0 && this.hoveredIdx < this.params.length) {
         const sx = this.lastScreenX[this.hoveredIdx];
         const sy = this.lastScreenY[this.hoveredIdx];
-        ctx.strokeStyle = "rgba(255,255,255,0.82)";
-        ctx.lineWidth = 1.6;
+        ctx.strokeStyle = "rgba(255,255,255,0.85)";
+        ctx.lineWidth = 1.5;
         ctx.beginPath();
-        ctx.arc(sx, sy, 9.5, 0, Math.PI * 2);
+        ctx.arc(sx, sy, 8.5, 0, Math.PI * 2);
         ctx.stroke();
       }
 
@@ -767,6 +907,7 @@
 
   const exported = {
     MANDEL_LEGEND,
+    RES_CONFIG,
     colorForMandelParam,
     getMandelLegend,
     exactCyclePeriodMod,
@@ -774,6 +915,7 @@
     classifyQuadParam,
     findPeriod3Center,
     getNotableParams,
+    sampleMandelbrotViewport,
     sampleMandelbrotSpace,
     MandelbrotCanvasRenderer,
   };

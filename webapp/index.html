@@ -114,6 +114,14 @@
               <span class="mono-val" id="mandel-c-digits">…0000₅</span>
             </div>
             <div class="digit-steppers" id="mandel-digit-row"></div>
+            <div class="slider-meta" style="margin-top:4px;">
+              <span>Resolución (refina al hacer zoom)</span>
+            </div>
+            <div class="seg-group seg-3" id="mandel-res-group">
+              <button class="seg-btn" data-res="normal" type="button">Media</button>
+              <button class="seg-btn active" data-res="high" type="button">Alta</button>
+              <button class="seg-btn" data-res="ultra" type="button">Ultra</button>
+            </div>
           </section>
 
           <section class="panel-card" id="mandel-class-card">
@@ -124,6 +132,7 @@
             <select id="mandel-color-mode" aria-label="Modo de coloración Mandelbrot">
               <option value="period" selected>Color por período k (mod p)</option>
               <option value="period_p2">Cascada de períodos (mod p²)</option>
+              <option value="period_p3">Cascada de períodos (mod p³)</option>
               <option value="type">Por tipo de ciclo (atractor / indiferente)</option>
             </select>
             <div class="mandel-class-label" id="mandel-class-label">—</div>

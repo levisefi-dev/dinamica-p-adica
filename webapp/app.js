@@ -19,7 +19,7 @@
     makeQuadEvaluator,
     classifyQuadParam,
     getNotableParams,
-    sampleMandelbrotSpace,
+    sampleMandelbrotViewport,
     MandelbrotCanvasRenderer,
     QpCanvasRenderer,
   } = window.QpLab;
@@ -101,6 +101,7 @@
     mandelDigitRow: document.getElementById("mandel-digit-row"),
     mandelClassBadge: document.getElementById("mandel-class-badge"),
     mandelColorMode: document.getElementById("mandel-color-mode"),
+    mandelResGroup: document.getElementById("mandel-res-group"),
     mandelClassLabel: document.getElementById("mandel-class-label"),
     mandelMetrics: document.getElementById("mandel-metrics"),
     mandelCritText: document.getElementById("mandel-crit-text"),
@@ -136,6 +137,8 @@
     // Estado Mandelbrot z² + c
     mandelPrec: 6,
     mandelColorMode: "period",
+    mandelRes: "high",
+    mandelDepth: 0,
     mandelCX: 0n,
     mandelCY: 1n,
     mandelSpace: null,
@@ -253,18 +256,44 @@
     }
   }
 
-  function rebuildMandelbrotSpace() {
-    state.mandelSpace = sampleMandelbrotSpace(state.geom);
-    state.mandelNotable = getNotableParams(state.geom);
+  let mandelRefreshTimer = null;
+
+  function refreshMandelbrotViewport() {
+    if (!state.geom) return;
+    const view = mandelRenderer.getViewState();
+    if (view.width < 10 || view.height < 10) return;
+    const t0 = performance.now();
+    const res = sampleMandelbrotViewport(state.geom, view, state.mandelRes);
+    const ms = performance.now() - t0;
+    state.mandelSpace = res.params;
+    state.mandelDepth = res.maxDepthReached;
     mandelRenderer.setColorMode(state.mandelColorMode);
-    mandelRenderer.setData(state.geom, state.mandelSpace, state.backdrop);
-    mandelRenderer.resetCamera("zp");
+    mandelRenderer.setData(state.geom, res, state.backdrop);
     renderMandelLegend();
+    const zLabel = view.zoom >= 100 ? Math.round(view.zoom).toLocaleString("es-MX") : view.zoom.toFixed(1);
     el.mandelHudSub.textContent =
-      state.mandelSpace.length.toLocaleString("es-MX") +
-      " parámetros · p = " +
-      state.p +
-      " · clic para inspeccionar";
+      res.params.length.toLocaleString("es-MX") +
+      " params · nivel " +
+      res.maxDepthReached +
+      " (mod p" +
+      toSup(res.maxDepthReached) +
+      ") · zoom " +
+      zLabel +
+      "× · " +
+      ms.toFixed(0) +
+      " ms";
+    mandelRenderer.render();
+  }
+
+  function scheduleMandelRefresh() {
+    if (mandelRefreshTimer) clearTimeout(mandelRefreshTimer);
+    mandelRefreshTimer = setTimeout(refreshMandelbrotViewport, 75);
+  }
+
+  function rebuildMandelbrotSpace() {
+    state.mandelNotable = getNotableParams(state.geom);
+    mandelRenderer.resetCamera("zp");
+    refreshMandelbrotViewport();
 
     el.mandelNotableChips.innerHTML = "";
     for (let i = 0; i < state.mandelNotable.length; i++) {
@@ -306,8 +335,9 @@
       const cDisp = modPos(cBig, dispMod);
       el.mandelCInt.value = cDisp.toString();
       const digits = geom.stdDigits(cBig, Math.max(4, state.mandelPrec));
-      const sub = ["₀", "₁", "₂", "₃", "₄", "₅", "₆", "₇", "₈", "₉"][state.p] || String(state.p);
-      el.mandelCDigits.textContent = "…" + digits.slice(0, state.mandelPrec).reverse().join("") + sub;
+      const sub = ["₀", "₁", "₂", "₃", "₄", "₅", "₆", "₇", "₈", "₉"][state.p] || toSub(state.p);
+      const sep = state.p >= 10 ? "," : "";
+      el.mandelCDigits.textContent = "…" + digits.slice(0, Math.min(state.mandelPrec, 8)).reverse().join(sep) + sub;
 
       el.mandelDigitRow.innerHTML = "";
       for (let idx = 0; idx < 4; idx++) {
@@ -571,6 +601,14 @@
       .join("");
   }
 
+  function toSub(num) {
+    const map = ["₀", "₁", "₂", "₃", "₄", "₅", "₆", "₇", "₈", "₉"];
+    return String(num)
+      .split("")
+      .map((ch) => map[Number(ch)] || ch)
+      .join("");
+  }
+
   function updateInspector() {
     const idx = renderer.hoveredIdx >= 0 ? renderer.hoveredIdx : renderer.selectedIdx;
     if (idx < 0 || !state.orbits || !state.geom) {
@@ -768,6 +806,19 @@
     else mandelRenderer.render();
   });
 
+  el.mandelResGroup.addEventListener("click", (ev) => {
+    const btn = ev.target.closest(".seg-btn");
+    if (!btn) return;
+    const res = btn.dataset.res;
+    if (res === state.mandelRes) return;
+    state.mandelRes = res;
+    const btns = el.mandelResGroup.querySelectorAll(".seg-btn");
+    for (let i = 0; i < btns.length; i++) {
+      btns[i].classList.toggle("active", btns[i].dataset.res === res);
+    }
+    refreshMandelbrotViewport();
+  });
+
   let mandelDebounce = null;
   el.mandelCInt.addEventListener("input", () => {
     if (mandelDebounce) clearTimeout(mandelDebounce);
@@ -810,11 +861,11 @@
 
   el.btnMandelZp.addEventListener("click", () => {
     mandelRenderer.resetCamera("zp");
-    mandelRenderer.render();
+    refreshMandelbrotViewport();
   });
   el.btnMandelAll.addEventListener("click", () => {
     mandelRenderer.resetCamera("all");
-    mandelRenderer.render();
+    refreshMandelbrotViewport();
   });
 
   // Interacción ratón en el canvas Mandelbrot (clic para elegir c, arrastrar para mover, rueda para zoom)
@@ -842,6 +893,7 @@
       if (Math.hypot(dx, dy) > 2) mMoved = true;
       mandelRenderer.panByScreenDelta(dx, dy);
       mandelRenderer.render();
+      scheduleMandelRefresh();
       mLastX = ev.clientX;
       mLastY = ev.clientY;
       return;
@@ -908,12 +960,19 @@
     (ev) => {
       ev.preventDefault();
       const rect = el.mandelbrotCanvas.getBoundingClientRect();
-      const factor = ev.deltaY < 0 ? 1.16 : 1 / 1.16;
+      const factor = ev.deltaY < 0 ? 1.20 : 1 / 1.20;
       mandelRenderer.zoomAtScreen(ev.clientX - rect.left, ev.clientY - rect.top, factor);
       mandelRenderer.render();
+      scheduleMandelRefresh();
     },
     { passive: false }
   );
+
+  el.mandelbrotCanvas.addEventListener("dblclick", (ev) => {
+    const rect = el.mandelbrotCanvas.getBoundingClientRect();
+    mandelRenderer.zoomAtScreen(ev.clientX - rect.left, ev.clientY - rect.top, 3.5);
+    refreshMandelbrotViewport();
+  });
 
   el.btnCamAll.addEventListener("click", () => renderer.resetCamera("all"));
   el.btnCamZp.addEventListener("click", () => renderer.resetCamera("zp"));
