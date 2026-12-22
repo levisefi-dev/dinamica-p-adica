@@ -477,9 +477,11 @@ body {
   font-weight: 700;
   text-transform: none;
   letter-spacing: 0;
-  padding: 2px 7px;
+  padding: 2px 8px;
   border-radius: 999px;
-  background: rgba(255, 255, 255, 0.08);
+  white-space: nowrap;
+  flex-shrink: 0;
+  background: rgba(255, 255, 255, 0.12);
   color: #f8fafc;
 }
 
@@ -675,7 +677,8 @@ input[type="range"]::-webkit-slider-thumb:hover {
 /* Presets */
 
 #preset-select,
-#color-scheme-select {
+#color-scheme-select,
+#mandel-color-mode {
   width: 100%;
   background: var(--bg-input);
   color: #f1f5f9;
@@ -688,7 +691,8 @@ input[type="range"]::-webkit-slider-thumb:hover {
 }
 
 #preset-select:focus,
-#color-scheme-select:focus {
+#color-scheme-select:focus,
+#mandel-color-mode:focus {
   border-color: var(--border-focus);
 }
 

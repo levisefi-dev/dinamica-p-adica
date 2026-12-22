@@ -14,6 +14,8 @@
     compileRational,
     PRESETS,
     MANDEL_LEGEND,
+    colorForMandelParam,
+    getMandelLegend,
     makeQuadEvaluator,
     classifyQuadParam,
     getNotableParams,
@@ -98,6 +100,7 @@
     mandelCDigits: document.getElementById("mandel-c-digits"),
     mandelDigitRow: document.getElementById("mandel-digit-row"),
     mandelClassBadge: document.getElementById("mandel-class-badge"),
+    mandelColorMode: document.getElementById("mandel-color-mode"),
     mandelClassLabel: document.getElementById("mandel-class-label"),
     mandelMetrics: document.getElementById("mandel-metrics"),
     mandelCritText: document.getElementById("mandel-crit-text"),
@@ -132,6 +135,7 @@
     computeMs: 0,
     // Estado Mandelbrot z² + c
     mandelPrec: 6,
+    mandelColorMode: "period",
     mandelCX: 0n,
     mandelCY: 1n,
     mandelSpace: null,
@@ -233,15 +237,16 @@
   // Explorador Mandelbrot p-ádico (z² + c con c entero grande mod p^n)
   // -------------------------------------------------------------------------
   function renderMandelLegend() {
+    const items = getMandelLegend(state.mandelColorMode, state.mandelSpace);
     el.mandelLegend.innerHTML = "";
-    for (let i = 0; i < MANDEL_LEGEND.length; i++) {
+    for (let i = 0; i < items.length; i++) {
       const span = document.createElement("span");
       span.className = "legend-item";
       const dot = document.createElement("span");
       dot.className = "legend-dot";
-      dot.style.background = MANDEL_LEGEND[i][0];
+      dot.style.background = items[i][0];
       const txt = document.createElement("span");
-      txt.textContent = MANDEL_LEGEND[i][1];
+      txt.textContent = items[i][1];
       span.appendChild(dot);
       span.appendChild(txt);
       el.mandelLegend.appendChild(span);
@@ -251,8 +256,10 @@
   function rebuildMandelbrotSpace() {
     state.mandelSpace = sampleMandelbrotSpace(state.geom);
     state.mandelNotable = getNotableParams(state.geom);
+    mandelRenderer.setColorMode(state.mandelColorMode);
     mandelRenderer.setData(state.geom, state.mandelSpace, state.backdrop);
     mandelRenderer.resetCamera("zp");
+    renderMandelLegend();
     el.mandelHudSub.textContent =
       state.mandelSpace.length.toLocaleString("es-MX") +
       " parámetros · p = " +
@@ -327,21 +334,31 @@
     }
 
     // Actualizar tarjeta de clasificación
-    const badgeColor = "rgb(" + cls.rgb[0] + "," + cls.rgb[1] + "," + cls.rgb[2] + ")";
-    el.mandelClassBadge.textContent = cls.shortLabel;
-    el.mandelClassBadge.style.background = "rgba(" + cls.rgb[0] + "," + cls.rgb[1] + "," + cls.rgb[2] + ",0.22)";
-    el.mandelClassBadge.style.color = badgeColor;
+    const dispRgb = colorForMandelParam(cls, state.mandelColorMode);
+    const brightBadge = [
+      Math.min(255, Math.round(0.65 * dispRgb[0] + 0.35 * 255)),
+      Math.min(255, Math.round(0.65 * dispRgb[1] + 0.35 * 255)),
+      Math.min(255, Math.round(0.65 * dispRgb[2] + 0.35 * 255)),
+    ];
+    el.mandelClassBadge.textContent = cls.period ? "k=" + cls.period + " · P₂=" + cls.periodModP2 : "∞";
+    el.mandelClassBadge.style.background = "rgba(" + dispRgb[0] + "," + dispRgb[1] + "," + dispRgb[2] + ",0.26)";
+    el.mandelClassBadge.style.color = "rgb(" + brightBadge[0] + "," + brightBadge[1] + "," + brightBadge[2] + ")";
     el.mandelClassLabel.textContent = cls.label;
 
     const multStr =
       cls.multiplierModP === null
         ? "—"
         : cls.multiplierModP + (cls.multiplierOrder > 0 ? " (ord " + cls.multiplierOrder + ")" : " (atr.)");
+    const cascadeStr =
+      cls.period === 0
+        ? "∞"
+        : cls.period + " → " + cls.periodModP2 + " → " + cls.periodModP3;
     el.mandelMetrics.innerHTML =
       "<span>Pre-período μ: <b>" + cls.preperiod + "</b></span>" +
       "<span>Período k: <b>" + (cls.period || "∞") + "</b></span>" +
       "<span>λ mod p: <b>" + multStr + "</b></span>" +
-      "<span>" + cls.depthLabel + "</span>";
+      "<span>" + cls.depthLabel + "</span>" +
+      "<span style='grid-column:span 2'>Cascada (p, p², p³): <b>" + cascadeStr + "</b></span>";
 
     const orbitStrs = cls.critOrbit.slice(0, 6).map((pt, idx) => "z" + idx + "=" + geom.formatPadic(pt.X, pt.Y, 4));
     el.mandelCritText.textContent = orbitStrs.join("  →  ");
@@ -743,6 +760,14 @@
     setMandelParam(state.mandelCX, state.mandelCY, false);
   });
 
+  el.mandelColorMode.addEventListener("change", () => {
+    state.mandelColorMode = el.mandelColorMode.value;
+    mandelRenderer.setColorMode(state.mandelColorMode);
+    renderMandelLegend();
+    if (state.mandelClass) setMandelParam(state.mandelCX, state.mandelCY, false);
+    else mandelRenderer.render();
+  });
+
   let mandelDebounce = null;
   el.mandelCInt.addEventListener("input", () => {
     if (mandelDebounce) clearTimeout(mandelDebounce);
@@ -829,12 +854,29 @@
         if (hit >= 0) {
           const pt = state.mandelSpace[hit];
           const dispMod = state.geom.pBig ** BigInt(state.mandelPrec);
+          const hRgb = colorForMandelParam(pt.cls, state.mandelColorMode);
           el.mandelHoverClass.textContent = pt.cls.label;
-          el.mandelHoverClass.style.color = "rgb(" + pt.cls.rgb[0] + "," + pt.cls.rgb[1] + "," + pt.cls.rgb[2] + ")";
+          el.mandelHoverClass.style.color =
+            "rgb(" +
+            Math.min(255, Math.round(0.65 * hRgb[0] + 0.35 * 255)) +
+            "," +
+            Math.min(255, Math.round(0.65 * hRgb[1] + 0.35 * 255)) +
+            "," +
+            Math.min(255, Math.round(0.65 * hRgb[2] + 0.35 * 255)) +
+            ")";
           el.mandelHoverVal.textContent =
             pt.region === "inf"
               ? "c = " + state.geom.formatPadic(pt.X, pt.Y, 5)
-              : "c = " + modPos(state.geom.affineValue(pt.X, pt.Y), dispMod).toString() + "  (" + pt.cls.depthLabel + ")";
+              : "c = " +
+                modPos(state.geom.affineValue(pt.X, pt.Y), dispMod).toString() +
+                "  ·  P=(" +
+                pt.cls.period +
+                ", " +
+                pt.cls.periodModP2 +
+                ", " +
+                pt.cls.periodModP3 +
+                ")  ·  " +
+                pt.cls.depthLabel;
           el.mandelHoverPill.classList.remove("hidden");
         } else {
           el.mandelHoverPill.classList.add("hidden");

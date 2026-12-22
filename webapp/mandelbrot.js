@@ -48,6 +48,109 @@
     ["#475569", "Escapa (|c|ₚ>1)"],
   ];
 
+  // Paleta de alto contraste por período k (inspirada en el Mandelbrot clásico)
+  const PERIOD_HUES = {
+    1: 42 / 360,   // dorado (#ffbe0b)
+    2: 332 / 360,  // magenta (#ff3d9a)
+    3: 145 / 360,  // verde esmeralda (#22c55e)
+    4: 188 / 360,  // cian eléctrico (#22d3ee)
+    5: 24 / 360,   // naranja coral (#fb923c)
+    6: 262 / 360,  // violeta vivo (#a78bfa)
+    7: 300 / 360,  // fucsia orquídea
+    8: 208 / 360,  // azul cielo
+    9: 84 / 360,   // lima ácido
+    10: 354 / 360, // rojo carmesí
+    12: 168 / 360, // turquesa menta
+    14: 280 / 360, // púrpura eléctrico
+    15: 196 / 360, // azul glaciar
+  };
+
+  function hueForPeriod(per) {
+    if (PERIOD_HUES[per] !== undefined) return PERIOD_HUES[per];
+    // Ángulo áureo para períodos grandes y distintos sin colisiones visuales
+    return ((per * 0.61803398875 + 0.17) % 1 + 1) % 1;
+  }
+
+  function hexForPeriod(per, sat, val) {
+    const rgb = hsvToRgbLocal(hueForPeriod(per), sat === undefined ? 0.86 : sat, val === undefined ? 0.94 : val);
+    return "rgb(" + rgb[0] + "," + rgb[1] + "," + rgb[2] + ")";
+  }
+
+  function colorForMandelParam(cls, colorMode) {
+    const mode = colorMode || "period";
+    if (mode === "type") return cls.rgb;
+
+    if (cls.category === "escape") {
+      return cls.rgb;
+    }
+
+    const glow = Math.min(1, Math.max(0, (cls.depthVal - 1) / 5));
+
+    if (mode === "period_p2") {
+      const p2 = cls.periodModP2 || cls.period;
+      const hue = hueForPeriod(p2);
+      const isAttr = cls.preperiod === 0;
+      const sat = isAttr ? 0.88 - 0.30 * glow : 0.72 - 0.24 * glow;
+      const val = isAttr ? 0.74 + 0.26 * glow : 0.68 + 0.32 * glow;
+      return hsvToRgbLocal(hue, sat, val);
+    }
+
+    // mode === "period" (por período reducido k mod p)
+    const k = cls.period;
+    const hue = hueForPeriod(k);
+    const isAttr = cls.preperiod === 0;
+    const sat = isAttr ? 0.90 - 0.32 * glow : 0.58 - 0.22 * glow;
+    const val = isAttr ? 0.72 + 0.28 * glow : 0.68 + 0.30 * glow;
+    return hsvToRgbLocal(hue, sat, val);
+  }
+
+  function getMandelLegend(colorMode, params) {
+    const mode = colorMode || "period";
+    if (mode === "type" || !params || params.length === 0) {
+      return MANDEL_LEGEND;
+    }
+
+    const seen = new Set();
+    let hasEscape = false;
+    for (let i = 0; i < params.length; i++) {
+      const cls = params[i].cls;
+      if (cls.category === "escape") {
+        hasEscape = true;
+      } else {
+        seen.add(mode === "period_p2" ? cls.periodModP2 : cls.period);
+      }
+    }
+
+    const sorted = Array.from(seen).sort((a, b) => a - b);
+    const prefix = mode === "period_p2" ? "P₂=" : "k=";
+    const maxItems = 8;
+    const items = [];
+    for (let i = 0; i < sorted.length && i < maxItems; i++) {
+      const per = sorted[i];
+      items.push([hexForPeriod(per, 0.84, 0.95), prefix + per]);
+    }
+    if (sorted.length > maxItems) {
+      items.push(["#cbd5e1", "+" + (sorted.length - maxItems) + " más"]);
+    }
+    if (hasEscape) {
+      items.push(["#475569", "Escapa"]);
+    }
+    return items;
+  }
+
+  // Detección exacta del período de z_{n+1} = z_n^2 + c (mod M) mediante Floyd o Map
+  function exactCyclePeriodMod(cMod, M) {
+    const seen = new Map();
+    let z = 0;
+    let step = 0;
+    while (!seen.has(z)) {
+      seen.set(z, step);
+      z = (z * z + cMod) % M;
+      step++;
+    }
+    return step - seen.get(z);
+  }
+
   // -------------------------------------------------------------------------
   // Clasificación exacta de f_c(z) = z² + c para c = Xc/Yc en P¹(Q_p)
   // -------------------------------------------------------------------------
@@ -91,6 +194,8 @@
         shortLabel: "Escapa a ∞",
         preperiod: 0,
         period: 0,
+        periodModP2: 0,
+        periodModP3: 0,
         multiplierModP: null,
         multiplierOrder: 0,
         depthVal: vw,
@@ -159,6 +264,8 @@
         shortLabel,
         preperiod: 0,
         period: k,
+        periodModP2: k,
+        periodModP3: k,
         multiplierModP: 0,
         multiplierOrder: 0,
         depthVal,
@@ -169,7 +276,12 @@
       };
     }
 
-    // Subcaso 2b: μ > 0 => indiferente (Siegel) o parabólico, con faros Misiurewicz
+    // Subcaso 2b: μ > 0 => indiferente (Siegel) o parabólico, con cascada de períodos mod p² y p³
+    const p2 = p * p;
+    const p3 = p2 * p;
+    const periodModP2 = exactCyclePeriodMod(Number(cBig % BigInt(p2)), p2);
+    const periodModP3 = exactCyclePeriodMod(Number(cBig % BigInt(p3)), p3);
+
     let zMu = 0n;
     let zCur = 0n;
     for (let j = 1; j <= mu + k; j++) {
@@ -190,6 +302,8 @@
         shortLabel: "Parabólico k=" + k,
         preperiod: mu,
         period: k,
+        periodModP2,
+        periodModP3,
         multiplierModP: lambda,
         multiplierOrder: 1,
         depthVal,
@@ -209,6 +323,8 @@
       shortLabel: "Siegel k=" + k + " (ord " + ord + ")",
       preperiod: mu,
       period: k,
+      periodModP2,
+      periodModP3,
       multiplierModP: lambda,
       multiplierOrder: ord,
       depthVal,
@@ -240,7 +356,6 @@
     }
     if (root0 < 0) return null;
 
-    // Levantamiento cuadrático de Newton-Hensel hasta mod p^prec
     let x = BigInt(root0);
     let curMod = pBig;
     while (curMod < mod) {
@@ -279,14 +394,13 @@
       Y: 1n,
     });
 
-    // Buscar un parámetro indiferente (Siegel) o parabólico representativo en F_p
     for (let c = 1; c < geom.p; c++) {
       if (c === geom.p - 1 || c === geom.p - 2) continue;
       const cls = classifyQuadParam(BigInt(c), 1n, geom);
       if (cls.category === "indiff" || cls.category === "parabolic") {
         list.push({
           id: "sample_indiff",
-          label: "c=" + c + " (" + (cls.category === "parabolic" ? "Parab." : "Siegel") + ")",
+          label: "c=" + c + " (k=" + cls.period + ")",
           desc: cls.label,
           X: BigInt(c),
           Y: 1n,
@@ -362,7 +476,6 @@
         atInf: emb.atInf,
         region: emb.region,
         cls,
-        coreRgb: cls.rgb.map((ch) => Math.min(255, Math.round(0.68 * ch + 0.32 * 255))),
       });
     }
 
@@ -408,12 +521,13 @@
       this.geom = null;
       this.params = [];
       this.backdropCircles = [];
+      this.colorMode = "period";
       this.width = 600;
       this.height = 600;
       this.dpr = 1;
       this.cam = { cx: 0, cy: 0, zoom: 1.0 };
 
-      this.selectedC = null; // { re, im, atInf }
+      this.selectedC = null;
       this.hoveredIdx = -1;
       this.lastScreenX = new Float32Array(0);
       this.lastScreenY = new Float32Array(0);
@@ -444,6 +558,11 @@
       this.bgDirty = true;
     }
 
+    setColorMode(mode) {
+      this.colorMode = mode || "period";
+      this.bgDirty = true;
+    }
+
     setSelectedParam(emb) {
       this.selectedC = emb;
     }
@@ -455,7 +574,6 @@
       if (mode === "all") {
         this.cam.zoom = 1.0;
       } else {
-        // Por defecto enfocamos Z_p (donde vive el conjunto de Mandelbrot |c|_p <= 1)
         this.cam.zoom = this.geom.limit / (1.0 + this.geom.r0 + 0.45);
       }
       this.bgDirty = true;
@@ -547,7 +665,7 @@
         ctx.stroke();
       }
 
-      // 2. Parámetros clasificados (bolas con halo según profundidad v_p)
+      // 2. Parámetros clasificados con el esquema activo (período / cascada p² / tipo)
       for (let i = 0; i < this.params.length; i++) {
         const pt = this.params[i];
         const sx = halfW + (pt.re - cxCam) * ppu;
@@ -556,25 +674,32 @@
         this.lastScreenY[i] = sy;
         if (sx < -24 || sx > w + 24 || sy < -24 || sy > h + 24) continue;
 
+        const rgb = colorForMandelParam(pt.cls, this.colorMode);
+        const coreRgb = [
+          Math.min(255, Math.round(0.68 * rgb[0] + 0.32 * 255)),
+          Math.min(255, Math.round(0.68 * rgb[1] + 0.32 * 255)),
+          Math.min(255, Math.round(0.68 * rgb[2] + 0.32 * 255)),
+        ];
+
         const dVal = pt.cls.depthVal;
         const isHot = pt.region !== "inf" && dVal >= 3;
         const sr = Math.max(1.8, Math.min(8.5, pt.r * ppu * 0.85));
 
         if (isHot) {
-          ctx.fillStyle = rgbCss(pt.cls.rgb, 0.34);
+          ctx.fillStyle = rgbCss(rgb, 0.36);
           ctx.beginPath();
-          ctx.arc(sx, sy, sr * 2.1, 0, Math.PI * 2);
+          ctx.arc(sx, sy, sr * 2.15, 0, Math.PI * 2);
           ctx.fill();
         } else {
-          ctx.fillStyle = rgbCss(pt.cls.rgb, 0.18);
+          ctx.fillStyle = rgbCss(rgb, 0.20);
           ctx.beginPath();
-          ctx.arc(sx, sy, sr * 1.45, 0, Math.PI * 2);
+          ctx.arc(sx, sy, sr * 1.48, 0, Math.PI * 2);
           ctx.fill();
         }
 
-        ctx.fillStyle = rgbCss(pt.coreRgb, pt.region === "inf" ? 0.65 : 0.94);
+        ctx.fillStyle = rgbCss(coreRgb, pt.region === "inf" ? 0.65 : 0.95);
         ctx.beginPath();
-        ctx.arc(sx, sy, Math.max(1.6, sr * 0.82), 0, Math.PI * 2);
+        ctx.arc(sx, sy, Math.max(1.6, sr * 0.84), 0, Math.PI * 2);
         ctx.fill();
       }
 
@@ -606,7 +731,6 @@
       ctx.drawImage(this.bgCanvas, 0, 0);
       ctx.setTransform(this.dpr, 0, 0, this.dpr, 0, 0);
 
-      // Anillo de hover
       if (this.hoveredIdx >= 0 && this.hoveredIdx < this.params.length) {
         const sx = this.lastScreenX[this.hoveredIdx];
         const sy = this.lastScreenY[this.hoveredIdx];
@@ -617,7 +741,6 @@
         ctx.stroke();
       }
 
-      // Mira dorada sobre el parámetro c seleccionado
       if (this.selectedC && !this.selectedC.atInf) {
         const pos = this.worldToScreen(this.selectedC.re, this.selectedC.im);
         ctx.save();
@@ -644,6 +767,9 @@
 
   const exported = {
     MANDEL_LEGEND,
+    colorForMandelParam,
+    getMandelLegend,
+    exactCyclePeriodMod,
     makeQuadEvaluator,
     classifyQuadParam,
     findPeriod3Center,
