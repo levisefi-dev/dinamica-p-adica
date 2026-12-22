@@ -354,7 +354,9 @@ class Orchestrator:
         print("\n=== FASE 2 · TÉCNICA (Codex implementa · Gemini audita) ===")
         inputs = self.config["inputs"]
         tech_checklist = read_text_bounded(self.repo_root / inputs["technical_checklist"])
-        contract_path = self.reports_dir / "math_contract.md"
+        run_contract = self.reports_dir / "math_contract.md"
+        repo_contract = self.repo_root / "docs" / "MATH_CONTRACT.md"
+        contract_path = repo_contract if repo_contract.exists() else run_contract
         math_contract = read_text_bounded(
             contract_path,
             fallback="(Fase Matemática no ejecutada en esta corrida; basarse en brief y checklist técnico.)",

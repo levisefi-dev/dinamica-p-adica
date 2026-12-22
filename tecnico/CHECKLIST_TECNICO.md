@@ -158,11 +158,11 @@
 
 ---
 
-## 6. Interfaz con la Fase Matemática (completar tras Gemini ⇄ Claude Code)
+## 6. Interfaz con la Fase Matemática (ratificada en `docs/MATH_CONTRACT.md`)
 
-> Esta sección se llenará con el contrato emitido en `math_contract.md` antes de que Codex cierre la arquitectura definitiva.
+> Contrato oficial ratificado por consenso paritario **Gemini ⇄ Claude Code** (`fase1_math_v1`, 0 bloqueos `P0`, 5 ediciones finales `MAT-C1C-01..05` aplicadas). Ver especificación completa en [`docs/MATH_CONTRACT.md`](../docs/MATH_CONTRACT.md).
 
-- [ ] **`MAT-INT-01`** — Nuevas proyecciones / espacios soportados (ej. árbol de Bruhat–Tits, Berkovich, soporte `p = 2`, etc.).
-- [ ] **`MAT-INT-02`** — Modelo correcto de visualización de discos, radios, medida y transiciones/interpolaciones.
-- [ ] **`MAT-INT-03`** — Clasificación dinámica rigurosa (buena/mala reducción, ciclos, polos, multiplicadores, órbitas críticas).
-- [ ] **`MAT-INT-04`** — Invariantes y casos de prueba matemáticos obligatorios para la suite automatizada.
+- [ ] **`MAT-INT-01` [P0]** — `LocalField` con torre canónica Conway + Eisenstein ($E$ exacto en $\mathbb{Q}(\alpha_0)$, $p \ge 2$, $e, f_K \ge 1$, $|x|_K = p^{-v_K/e}$), representantes de Teichmüller y modelo único de precisión certificada (*capped-absolute* en $\mathcal{O}_K$ / cordal en $\mathbb{P}^1$) con cota $0 \le v_K(F(x)) \le v_K(\operatorname{Res}_{d,d}(F))$ y error `PRECISION_EXHAUSTED`.
+- [ ] **`MAT-INT-02` [P0]** — Resultante homogénea $\operatorname{Res}_{d,d}(F_0, F_1)$ sobre $F$ normalizada, conjugación única $f^\gamma = \gamma \circ f \circ \gamma^{-1}$ ($F^\gamma_{\text{raw}} = A_\gamma \circ F \circ \operatorname{adj}(A_\gamma)$), $\iota$ como cambio de carta $\Phi \circ \iota$, y tricotomía exacta de $f(D)_{\mathbb{C}_p}$ (`DISK` / `COMPLEMENT_OF_DISK` / `ALL_P1`) tras renormalización $\sigma$, con distinción $f(D(K)) \subseteq f(D)_{\mathbb{C}_p}(K)$ y anillos (incluido recentrado $k=0$).
+- [ ] **`MAT-INT-03` [P1]** — Grafos funcionales sobre $\mathbb{P}^1(\mathcal{O}_K/(\pi_K^n))$ en buena reducción, grafo ponderado de transición de bolas en mala reducción (aristas geométricas $\mathbb{C}_p$ vs $K$-certificadas por Hensel), y series perezosas `ElementSource` con certificación de computabilidad.
+- [ ] **`MAT-INT-04` [P0]** — Batería canónica **`T1`–`T14`** automatizada contra oráculo SageMath/PARI (incluyendo `pz^2+z`, `pz^3` en $\zeta_{0, p^{1/2}}$, $z^2$ en $1+2\mathbb{Z}_2$, `1/(pz)`, $1+z$ en anillo, y `conjugate(adj(A_γ))` en Sage).
