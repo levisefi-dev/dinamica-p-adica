@@ -1,0 +1,14 @@
+{
+  "name": "padic-lab-web",
+  "private": true,
+  "type": "module",
+  "scripts": {
+    "test": "vitest run tests/math.test.js",
+    "test:core": "node --test tests/node.test.js",
+    "test:e2e": "playwright test"
+  },
+  "devDependencies": {
+    "@playwright/test": "1.58.2",
+    "vitest": "4.1.0"
+  }
+}

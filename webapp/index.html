@@ -1,311 +1,149 @@
-<!DOCTYPE html>
+<!doctype html>
 <html lang="es">
-  <head>
-    <meta charset="UTF-8" />
-    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
-    <title>Laboratorio Interactivo · Dinámica p-ádica en P¹(Qₚ)</title>
-    <link rel="stylesheet" href="style.css?v=2" />
-  </head>
-  <body>
-    <div class="app-shell">
-      <!-- Escenario principal con soporte pantalla dividida -->
-      <main class="stage" id="stage">
-        <!-- Panel izquierdo: Espacio de parámetros Mandelbrot (solo en modo mandelbrot) -->
-        <section class="pane mandel-pane hidden" id="mandelbrot-pane">
-          <canvas id="mandelbrot-canvas"></canvas>
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="description" content="Laboratorio de dinámica p-ádica, reducción y ciclos sobre cocientes finitos.">
+  <title>Laboratorio p-ádico</title>
+  <link rel="stylesheet" href="style.css">
+  <script type="module" src="src/main.js"></script>
+</head>
+<body>
+  <header class="masthead">
+    <a class="wordmark" href="./"><span aria-hidden="true">ℙ¹</span> Laboratorio p-ádico</a>
+    <nav role="tablist" aria-label="Vistas del laboratorio">
+      <button id="tab-dynamics" type="button" role="tab" data-mode="dynamics" aria-controls="dynamics-panel" aria-selected="true">Dinámica</button>
+      <button id="tab-reduction" type="button" role="tab" data-mode="reduction" aria-controls="reduction-panel" aria-selected="false" tabindex="-1">Buena reducción</button>
+      <button id="tab-quadratic" type="button" role="tab" data-mode="quadratic" aria-controls="quadratic-panel" aria-selected="false" tabindex="-1">Ciclos z²+c mod pᵏ</button>
+    </nav>
+  </header>
 
-          <div class="hud-top-left">
-            <div class="hud-title">Mandelbrot p-ádico · z² + c</div>
-            <div class="hud-formula" id="mandel-hud-sub">Espacio de parámetros c ∈ P¹(Qₚ) · clic para inspeccionar</div>
-          </div>
-
-          <div class="inspector-pill hidden" id="mandel-hover-pill">
-            <div class="inspector-title">
-              <span id="mandel-hover-class">—</span>
-            </div>
-            <div class="inspector-orbit" id="mandel-hover-val"></div>
-          </div>
-
-          <div class="hud-legend mandel-legend" id="mandel-legend"></div>
-
-          <div class="hud-cam-bar">
-            <button class="cam-btn" id="btn-mandel-zp" type="button" title="Zoom al conjunto de Mandelbrot Zₚ">Zoom Zₚ</button>
-            <button class="cam-btn" id="btn-mandel-all" type="button" title="Ver también |c|ₚ > 1">Todo P¹</button>
-          </div>
-        </section>
-
-        <!-- Panel derecho (o pantalla completa): Dinámica f(z) en P¹(Qₚ) -->
-        <section class="pane dynamics-pane" id="dynamics-pane">
-          <canvas id="qp-canvas"></canvas>
-
-          <div class="hud-top-left">
-            <div class="hud-title" id="hud-title">Dinámica p-ádica · P¹(Qₚ)</div>
-            <div class="hud-formula" id="hud-formula">f(z) = (z² + 1) / (2z) · p = 5</div>
-          </div>
-
-          <div class="hud-top-right">
-            <div class="hud-iter" id="hud-iter">n = 0.00</div>
-            <div class="hud-iter-sub" id="hud-iter-sub">1,125 bolas · exacto mod p²⁴</div>
-          </div>
-
-          <div class="inspector-pill hidden" id="inspector-pill">
-            <div class="inspector-title">
-              <span id="inspector-head">Órbita seleccionada</span>
-              <button class="inline-reset" id="inspector-close" type="button">✕</button>
-            </div>
-            <div class="inspector-orbit" id="inspector-orbit"></div>
-          </div>
-
-          <div class="hud-legend" id="hud-legend"></div>
-
-          <div class="hud-cam-bar">
-            <button class="cam-btn" id="btn-cam-all" type="button" title="Encuadrar toda P¹(Qₚ)">Todo P¹</button>
-            <button class="cam-btn" id="btn-cam-zp" type="button" title="Acercar a Zₚ">Zoom Zₚ</button>
-            <button class="cam-btn" id="btn-export-png" type="button" title="Guardar captura PNG">PNG</button>
-          </div>
-        </section>
-      </main>
-
-      <!-- Panel de control interactivo -->
-      <aside class="sidebar">
-        <div class="brand-header">
-          <h1>Dinámica p-ádica</h1>
-          <span class="brand-tag">P¹(Qₚ) Lab</span>
-        </div>
-
-        <!-- Selector de modo -->
-        <div class="mode-tabs" id="mode-tabs">
-          <button class="mode-tab active" data-mode="dynamics" type="button">Dinámica f(z)</button>
-          <button class="mode-tab" data-mode="mandelbrot" type="button">Mandelbrot z²+c</button>
-        </div>
-
-        <!-- Controles exclusivos de Mandelbrot z² + c -->
-        <div class="mandel-controls hidden" id="mandelbrot-controls">
-          <section class="panel-card">
-            <div class="card-label">
-              <span>Parámetro c mod pⁿ</span>
-              <select id="mandel-prec-select" class="mini-select" aria-label="Precisión n">
-                <option value="4">mod p⁴</option>
-                <option value="6" selected>mod p⁶</option>
-                <option value="8">mod p⁸</option>
-                <option value="12">mod p¹²</option>
-              </select>
-            </div>
-            <div class="expr-row" id="mandel-c-row">
-              <span class="expr-prefix">c =</span>
-              <input
-                id="mandel-c-int"
-                type="text"
-                value="0"
-                spellcheck="false"
-                autocomplete="off"
-                aria-label="Parámetro c como entero grande mod p^n"
-              />
-            </div>
-            <div class="mandel-mod-meta" id="mandel-mod-meta">mod 15,625</div>
-            <div class="play-row">
-              <button class="ctrl-btn" id="btn-c-minus" type="button">−1</button>
-              <button class="ctrl-btn" id="btn-c-plus" type="button">+1</button>
-              <button class="ctrl-btn" id="btn-c-plusp" type="button">+p</button>
-              <button class="ctrl-btn" id="btn-c-rand" type="button">Azar</button>
-            </div>
-            <div class="slider-meta" style="margin-top:2px;">
-              <span>Dígitos base p (clic +1 mod p)</span>
-              <span class="mono-val" id="mandel-c-digits">…0000₅</span>
-            </div>
-            <div class="digit-steppers" id="mandel-digit-row"></div>
-            <div class="slider-meta" style="margin-top:4px;">
-              <span>Resolución (refina al hacer zoom)</span>
-            </div>
-            <div class="seg-group seg-3" id="mandel-res-group">
-              <button class="seg-btn" data-res="normal" type="button">Media</button>
-              <button class="seg-btn active" data-res="high" type="button">Alta</button>
-              <button class="seg-btn" data-res="ultra" type="button">Ultra</button>
-            </div>
-          </section>
-
-          <section class="panel-card" id="mandel-class-card">
-            <div class="card-label">
-              <span>Clasificación dinámica</span>
-              <span class="mandel-badge" id="mandel-class-badge">—</span>
-            </div>
-            <select id="mandel-color-mode" aria-label="Modo de coloración Mandelbrot">
-              <option value="period" selected>Por período del ciclo (mod p)</option>
-              <option value="period_p2">Por período del ciclo (mod p²)</option>
-              <option value="period_p3">Por período del ciclo (mod p³)</option>
-              <option value="type">Por tipo de ciclo (atractor / indiferente)</option>
-            </select>
-            <div class="mandel-class-label" id="mandel-class-label">—</div>
-            <div class="mandel-metrics" id="mandel-metrics"></div>
-            <div class="mandel-orbit-box" id="mandel-crit-text"></div>
-            <label class="toggle-item" style="margin-top:2px;">
-              <input id="toggle-crit-orbit" type="checkbox" checked />
-              Mostrar órbita crítica (0 → c → …)
-            </label>
-          </section>
-
-          <section class="panel-card">
-            <div class="card-label">
-              <span>Puntos notables</span>
-            </div>
-            <div class="chip-grid" id="mandel-notable-chips"></div>
-          </section>
-        </div>
-
-        <!-- 1. Editor de función racional (modo dinámica) -->
-        <section class="panel-card dynamics-only">
-          <div class="card-label">
-            <span>Función racional</span>
-            <span class="badge-ok" id="expr-status">grado 2</span>
-          </div>
-          <div class="expr-row" id="expr-row">
-            <span class="expr-prefix">f(z) =</span>
-            <input
-              id="expr-input"
-              type="text"
-              value="(z^2 + a) / (b*z + c)"
-              spellcheck="false"
-              autocomplete="off"
-              aria-label="Fórmula de la función racional f(z)"
-            />
-          </div>
-          <div class="expr-error hidden" id="expr-error"></div>
-          <div class="expr-hint">
-            Variables: <b>z</b>, primo <b>p</b>, parámetros <b>a, b, c</b>. Soporta multiplicación implícita (<code>2z</code>) y potencias (<code>^</code> o <code>**</code>).
-          </div>
-        </section>
-
-        <!-- 2. Sliders de parámetros en vivo -->
-        <section class="panel-card dynamics-only">
-          <div class="card-label">
-            <span>Parámetros en vivo</span>
-            <button class="inline-reset" id="btn-reset-params" type="button">Restablecer</button>
-          </div>
-          <div class="param-row active" id="param-row-a">
-            <span class="param-name">a</span>
-            <input id="param-a" type="range" min="-12" max="12" step="1" value="1" />
-            <span class="param-val" id="param-a-val">1</span>
-          </div>
-          <div class="param-row active" id="param-row-b">
-            <span class="param-name">b</span>
-            <input id="param-b" type="range" min="-12" max="12" step="1" value="2" />
-            <span class="param-val" id="param-b-val">2</span>
-          </div>
-          <div class="param-row active" id="param-row-c">
-            <span class="param-name">c</span>
-            <input id="param-c" type="range" min="-12" max="12" step="1" value="0" />
-            <span class="param-val" id="param-c-val">0</span>
-          </div>
-        </section>
-
-        <!-- 3. Primo p e iteraciones -->
-        <section class="panel-card">
-          <div class="card-label">
-            <span>Primo p e iteraciones</span>
-          </div>
-          <div class="seg-group" id="prime-group">
-            <button class="seg-btn" data-p="3" type="button">p = 3</button>
-            <button class="seg-btn active" data-p="5" type="button">p = 5</button>
-            <button class="seg-btn" data-p="7" type="button">p = 7</button>
-            <button class="seg-btn" data-p="11" type="button">p = 11</button>
-          </div>
-          <div class="slider-pair">
-            <div class="slider-meta">
-              <span>Iteraciones</span>
-              <span class="mono-val" id="iters-val">6</span>
-            </div>
-            <input id="iters-slider" type="range" min="3" max="12" step="1" value="6" />
-          </div>
-        </section>
-
-        <!-- 4. Presets -->
-        <section class="panel-card dynamics-only">
-          <div class="card-label">
-            <span>Presets de dinámicas</span>
-          </div>
-          <select id="preset-select" aria-label="Seleccionar preset"></select>
-          <div class="chip-grid" id="preset-chips"></div>
-          <div class="preset-desc" id="preset-desc"></div>
-        </section>
-
-        <!-- 5. Reproducción -->
-        <section class="panel-card">
-          <div class="card-label">
-            <span>Reproducción</span>
-            <label class="toggle-item" style="text-transform:none; letter-spacing:0; font-size:11px;">
-              <input id="toggle-loop" type="checkbox" checked />
-              Bucle
-            </label>
-          </div>
-          <div class="play-row">
-            <button class="ctrl-btn primary" id="btn-play" type="button">⏸ Pausa</button>
-            <button class="ctrl-btn" id="btn-prev" type="button">−1</button>
-            <button class="ctrl-btn" id="btn-next" type="button">+1</button>
-            <button class="ctrl-btn" id="btn-reset-time" type="button">n = 0</button>
-          </div>
-          <div class="slider-pair">
-            <div class="slider-meta">
-              <span>Línea de tiempo (t)</span>
-              <span class="mono-val" id="time-val">0.00 / 6</span>
-            </div>
-            <input id="time-slider" type="range" min="0" max="6" step="0.01" value="0" />
-          </div>
-          <div class="slider-pair">
-            <div class="slider-meta">
-              <span>Velocidad</span>
-              <span class="mono-val" id="speed-val">0.75×</span>
-            </div>
-            <input id="speed-slider" type="range" min="0.2" max="2.5" step="0.05" value="0.75" />
-          </div>
-        </section>
-
-        <!-- 6. Color, densidad y capas visuales -->
-        <section class="panel-card">
-          <div class="card-label">
-            <span>Color y densidad</span>
-          </div>
-          <select id="color-scheme-select" aria-label="Esquema de color">
-            <option value="sectors" selected>Regiones + lóbulos en ∞</option>
-            <option value="regions">3 Regiones (|z|&lt;1, =1, &gt;1)</option>
-            <option value="rainbow_inf">Arcoíris por clase en ∞</option>
-            <option value="classic">Clásico Q_p.py</option>
-          </select>
-          <div class="slider-meta" style="margin-top:2px;">
-            <span>Densidad bosque ∞</span>
-          </div>
-          <div class="seg-group seg-3" id="density-group">
-            <button class="seg-btn" data-density="medium" type="button">Media</button>
-            <button class="seg-btn active" data-density="high" type="button">Alta</button>
-            <button class="seg-btn" data-density="ultra" type="button">Máx</button>
-          </div>
-          <div class="toggle-grid" style="margin-top:4px;">
-            <label class="toggle-item">
-              <input id="toggle-trails" type="checkbox" checked />
-              Estelas
-            </label>
-            <label class="toggle-item">
-              <input id="toggle-backdrop" type="checkbox" checked />
-              Fondo Qₚ
-            </label>
-            <label class="toggle-item">
-              <input id="toggle-labels" type="checkbox" checked />
-              Etiquetas
-            </label>
-          </div>
-        </section>
-
-        <div class="shortcuts-note">
-          Rueda: zoom · Arrastrar: mover · Clic en bola: fijar órbita<br />
-          <kbd>Espacio</kbd> Play/Pausa · <kbd>←</kbd>/<kbd>→</kbd> Paso · <kbd>R</kbd> Inicio · <kbd>0</kbd> Encuadrar
-        </div>
-      </aside>
+  <main>
+    <div class="page-heading">
+      <div><h1 id="active-title">Dinámica</h1><p id="field-value"></p></div>
+      <output id="status" role="status" aria-live="polite"></output>
     </div>
 
-    <script defer src="padic.js?v=2"></script>
-    <script defer src="parser.js?v=2"></script>
-    <script defer src="presets.js?v=2"></script>
-    <script defer src="mandelbrot.js?v=2"></script>
-    <script defer src="renderer.js?v=2"></script>
-    <script defer src="app.js?v=2"></script>
-  </body>
+    <section id="map-controls" class="panel controls" aria-label="Experimento">
+      <form id="map-form" data-apply>
+        <div class="form-row map-row">
+          <label>Función racional <input id="formula" value="z^2+c" spellcheck="false" maxlength="4096" required></label>
+          <label>Entrada <select id="syntax"><option value="ascii">ASCII</option><option value="latex">LaTeX</option></select></label>
+          <label>Ejemplo <select id="preset" disabled><option value="">Elegir ejemplo</option></select></label>
+          <button class="primary apply" type="submit">Calcular</button>
+        </div>
+        <div class="formula-preview" id="formula-preview" aria-label="Vista previa de la fórmula">z^2+c</div>
+        <div class="form-row compact">
+          <label>Primo p <input id="p" type="number" min="2" max="97" step="1" required></label>
+          <label>Nivel n <input id="level" type="number" min="1" max="8" step="1" required></label>
+          <label>Precisión <input id="precision" type="number" min="1" max="24" step="1" required></label>
+          <label>Iteraciones <input id="steps" type="number" min="0" max="80" step="1" required></label>
+          <label class="wider">Punto inicial <input id="start" placeholder="0, ∞ o periodic:0::1" maxlength="256" spellcheck="false" required></label>
+          <label>a <input id="a" maxlength="128" spellcheck="false"></label>
+          <label>b <input id="b" maxlength="128" spellcheck="false"></label>
+          <label>c <input id="c" maxlength="128" spellcheck="false"></label>
+        </div>
+        <label id="singer-control" class="singer-control" hidden>Coeficiente a de Singer
+          <input id="singer-a-slider" type="range" min="0" max="2" value="1">
+        </label>
+        <details>
+          <summary>Cuerpo local y representantes</summary>
+          <div class="form-row compact">
+            <label>Ramificación e <input id="e" type="number" min="1" max="8" step="1" required></label>
+            <label>Grado residual f <input id="f_K" type="number" min="1" max="6" step="1" required></label>
+            <label class="wider">Conway g <input id="g" placeholder="Automático" maxlength="2048"></label>
+            <label class="wider">Eisenstein E <input id="E" placeholder="tᵉ − p" maxlength="2048"></label>
+            <label class="wider">Dígitos <select id="digitMode"><option value="teichmuller">Teichmüller</option><option value="naive">Naïf</option><option value="balanced">Balanceados</option></select></label>
+          </div>
+        </details>
+      </form>
+    </section>
+
+    <section id="dynamics-panel" data-panel="dynamics" role="tabpanel" aria-labelledby="tab-dynamics">
+      <div class="split">
+        <article class="panel visualization">
+          <header class="panel-heading">
+            <div><h2>Fractal proyectivo</h2><p>Encaje de Hölder en el plano</p></div>
+            <div class="panel-actions">
+              <button id="camera-reset" type="button">Centrar cámara</button>
+              <button id="fractal-export" type="button" disabled>Exportar PNG</button>
+            </div>
+          </header>
+          <canvas id="fractal" aria-label="Encaje fractal de las clases proyectivas"></canvas>
+          <div class="orbit-controls">
+            <button id="previous" type="button" aria-label="Una iteración atrás">−1</button>
+            <button id="animate" type="button">Reproducir</button>
+            <button id="next" type="button" aria-label="Una iteración adelante">+1</button>
+            <input id="orbit-slider" type="range" min="0" max="0" value="0" aria-label="Paso de la órbita">
+          </div>
+          <p class="inspector"><span id="orbit-step-label">Paso 0</span><small id="orbit-precision"></small></p>
+          <p id="orbit-error" role="status"></p>
+        </article>
+        <article class="panel visualization">
+          <header class="panel-heading">
+            <div><h2>Grafo funcional</h2><p id="graph-summary"></p></div>
+            <div class="panel-actions">
+              <button id="graph-export" type="button" disabled>Exportar SVG</button>
+              <button id="experiment-export" type="button" disabled>Exportar JSON</button>
+            </div>
+          </header>
+          <svg id="graph" role="group" aria-label="Grafo de clases proyectivas y transiciones" xmlns="http://www.w3.org/2000/svg"></svg>
+          <p id="graph-legend" class="legend" hidden><span>Testigo en K</span><span>Geométrica sobre ℂₚ</span></p>
+          <p class="inspector" id="selection-label">Selecciona una clase para iniciar su órbita.</p>
+        </article>
+      </div>
+    </section>
+
+    <section id="reduction-panel" data-panel="reduction" role="tabpanel" aria-labelledby="tab-reduction" hidden>
+      <article class="panel controls">
+        <h2>Zoom estereográfico y conjugación</h2>
+        <p>La carta γ actúa sobre los puntos y se aplica a f como γ ∘ f ∘ γ⁻¹.</p>
+        <form id="chart-form" class="form-row" data-apply>
+          <label>Carta γ <select id="chartMode"><option value="identity">Identidad</option><option value="zoom">Zoom (z − a)/π_Kᵐ</option><option value="inversion">Inversión 1/z</option><option value="invertedZoom">Zoom seguido de 1/z</option><option value="matrix">Matriz PGL₂(K)</option></select></label>
+          <label>Centro <input id="center" maxlength="256"></label>
+          <label>Exponente m <input id="zoomPower" type="number" min="-30" max="30" required></label>
+          <label class="wider">Matriz (a, b, c, d) <input id="matrix" maxlength="1024"></label>
+          <button type="button" id="chart-invert">Invertir carta</button>
+          <button type="submit" class="primary">Aplicar carta</button>
+        </form>
+        <p id="matrix-value" class="mono"></p>
+      </article>
+      <div class="split reduction-cards">
+        <article class="panel algebra-card"><h2>Mapa original</h2><p id="original-state" class="reduction-state"></p><p id="original-formula" class="mono"></p>
+          <dl><dt>Grado formal</dt><dd id="original-degree"></dd><dt>vₖ de la resultante homogénea</dt><dd id="original-res"></dd><dt>Grado reducido</dt><dd id="original-reduction-degree"></dd><dt>Mapa reducido</dt><dd id="original-reduced" class="mono"></dd></dl><p id="original-holes"></p></article>
+        <article class="panel algebra-card"><h2>Mapa conjugado</h2><p id="conjugate-state" class="reduction-state"></p><p id="conjugate-formula" class="mono"></p>
+          <dl><dt>Grado formal</dt><dd id="conjugate-degree"></dd><dt>vₖ de la resultante homogénea</dt><dd id="conjugate-res"></dd><dt>Grado reducido</dt><dd id="conjugate-reduction-degree"></dd><dt>Mapa reducido</dt><dd id="conjugate-reduced" class="mono"></dd></dl><p id="conjugate-holes"></p></article>
+      </div>
+      <article class="panel controls">
+        <h2>Imagen en la carta activa</h2>
+        <form class="form-row" id="domain-form" data-apply>
+          <label>Dominio <select id="domainKind"><option value="closed">Disco cerrado</option><option value="open">Disco abierto</option><option value="annulus">Anillo</option></select></label>
+          <label>Centro <input id="domainCenter" maxlength="256"></label>
+          <label>Exponente m (interior) <input id="domainM" type="number" min="-30" max="30" required></label>
+          <label>m exterior (anillo) <input id="domainOuter" type="number" min="-30" max="30" required></label>
+          <button class="primary" type="submit">Calcular imagen</button>
+        </form>
+        <p id="domain-result" aria-live="polite"></p>
+      </article>
+    </section>
+
+    <section id="quadratic-panel" data-panel="quadratic" role="tabpanel" aria-labelledby="tab-quadratic" hidden>
+      <article class="panel controls">
+        <form class="form-row" id="quadratic-form">
+          <label>Primo p <input id="quadratic-p" type="number" min="2" max="97" step="1" required></label>
+          <label>Nivel k <input id="parameterLevel" type="number" min="1" max="12" step="1" required></label>
+          <label class="wider">Parámetro c <input id="parameter" maxlength="128" required></label>
+          <button class="primary" type="submit">Calcular ciclo</button>
+          <button id="random" type="button">Azar</button>
+        </form>
+      </article>
+      <article class="panel visualization">
+        <header class="panel-heading"><div><h2>Parámetros del cociente finito</h2><p>Órbita de 0 para z ↦ z² + c</p></div></header>
+        <canvas id="quadratic-plot" aria-label="Muestra de parámetros c módulo p a la k"></canvas>
+        <p class="legend cycle-legend"><span>Período 1</span><span>Período 2</span><span>Período 3</span><span>Período ≥ 4</span></p>
+        <p class="inspector"><span id="quadratic-summary"></span><small id="hensel-state"></small></p>
+      </article>
+    </section>
+  </main>
+</body>
 </html>

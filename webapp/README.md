@@ -1,51 +1,42 @@
-# Laboratorio Web Interactivo · Dinámica p-ádica (`webapp/`)
+# Laboratorio web p-ádico
 
-Aplicación web estática de **cero dependencias** que renderiza la dinámica exacta de funciones racionales sobre $\mathbb{P}^1(\mathbb{Q}_p)$ a 60 FPS en HTML5 Canvas.
+La aplicación estática estudia órbitas de funciones racionales sobre $\mathbb P^1(K)$, su reducción y la acción sobre bolas, con $K/\mathbb Q_p$ finita.
 
-## Ejecución
+## Inicio local
 
-- **Directo en el navegador:** abre [`index.html`](index.html) con doble clic. Todos los scripts comparten el espacio global `window.QpLab` con `<script defer>` en lugar de ES modules, por lo que funciona correctamente bajo el protocolo `file://` sin errores de CORS.
-- **Con servidor HTTP local (opcional):**
-  ```bash
-  python -m http.server 8000 --directory .
-  ```
+Ejecuta este comando desde la raíz del repositorio y abre `http://localhost:8000/webapp/`.
 
-## Arquitectura de módulos
+```bash
+python3 -m http.server 8000
+```
 
-| Archivo | Responsabilidad |
-| --- | --- |
-| `padic.js` | Aritmética modular exacta en `BigInt` (`modInv`, `normalizeHomogeneous`), `PadicGeometry` (Teichmüller + dígitos balanceados), 4 esquemas de color (`sectors`, `regions`, `rainbow_inf`, `classic`), inversión exacta de círculos para el fondo, muestreo de densidad variable (`medium`/`high`/`ultra`) y cálculo de órbitas. Exporta también a `module.exports` para pruebas con Node.js. |
-| `parser.js` | Tokenizador y parser descendente recursivo **sin `eval`** para funciones racionales en `z`, `p`, `a`, `b`, `c`. Soporta multiplicación implícita (`2z`, `(z-1)(z+1)`), potencias (`^` o `**`) con exponentes constantes (como `z^(p-1)`) y simplificación exacta sobre polinomios `BigInt`. |
-| `presets.js` | Biblioteca de 14 presets (5 familias parametrizadas con sliders `a, b, c` y 9 dinámicas clásicas), incluyendo cálculo automático del ciclo de Singer para cada primo `p`. |
-| `mandelbrot.js` | Clasificador exacto del espacio de parámetros $c \in \mathbb{P}^1(\mathbb{Q}_p)$ para $f_c(z) = z^2 + c$ (ciclos atractores $k=1,2,3,\ge 4$, ciclos indiferentes con $\lambda \not\equiv 1$ y $\lambda \equiv 1 \bmod p$, y escape $|c|_p > 1$), levantamiento de Hensel para período 3 y renderizador `MandelbrotCanvasRenderer` para la vista a pantalla dividida. |
-| `renderer.js` | Renderizador HiDPI Canvas 2D con caché del fondo fractal (`bgCanvas`), interpolación continua con pausa suave en enteros, estelas polares/Bézier, anillos fractales escalados, órbita crítica superpuesta, zoom/paneo, hit-testing para hover/clic de órbitas y exportación a PNG. |
-| `app.js` | Estado reactivo de la aplicación, enlace con todos los controles DOM, bucle `requestAnimationFrame` y atajos de teclado. |
-| `style.css` | Interfaz oscura estilo laboratorio astronómico con diseño adaptable. |
-| `index.html` | Estructura de dos paneles (canvas principal + barra lateral de controles). |
+También puedes servir solo `webapp/` desde la raíz y abrir `http://localhost:8000/`.
 
-## Rendimiento de referencia (Node.js)
+```bash
+python3 -m http.server --directory webapp
+```
 
-Tiempos de cómputo exacto en `BigInt` para los 14 presets con densidad **Alta** (8 iteraciones / 9 posiciones por bola):
+Al servir la raíz, la aplicación usa `shared/presets.json`. Al servir solo `webapp/`, carga la copia incluida en ese directorio. La aplicación carga módulos ES nativos. La vista previa LaTeX usa KaTeX desde CDN y muestra la fórmula en texto si falla la carga. Las funciones de cálculo conservan la misma entrada ASCII o LaTeX.
 
-| Primo | Bolas totales | Bolas en `\|z\|ₚ > 1` | Precisión | Peor caso (9 pasos) |
-| :---: | :---: | :---: | :---: | :---: |
-| `p = 3` | 729 | 486 | `mod p²⁴` | — |
-| `p = 5` | 3,125 | 2,500 | `mod p²⁴` | **~42 ms** |
-| `p = 7` | 2,401 | 2,058 | `mod p²⁰` | **~23 ms** |
-| `p = 11` | 1,331 | 1,210 | `mod p²⁰` | — |
+## Entrada
 
-El cambio de esquema de color (`recolorBalls`) tarda **0 ms** y no requiere recalcular órbitas.
+- Usa `z`, `p`, `a`, `b`, `c`, `pi_K` y `alpha`. En LaTeX, escribe `\pi_K` o `\pi_{K}` y `\alpha_0`. Ejemplos equivalentes son `(z^p-z)/p` y `\frac{z^p-z}{p}`.
+- Los parámetros se leen como enteros o racionales exactos. La potencia tiene precedencia sobre el signo unario y se asocia hacia la derecha. La división y la multiplicación, incluida la yuxtaposición, se evalúan de izquierda a derecha. Escribe `a*z` para separar identificadores.
+- Para una extensión, fija `e` y `f`. Los coeficientes de `g` y `E` se escriben en orden ascendente en listas JSON. Los coeficientes de `E` pueden ser listas en la base de `alpha` y usar cadenas racionales. Por ejemplo, con `p=3` y `e=f=2`, `[[0,3],0,1]` representa $t^2+3\alpha_0$.
+- Para una serie perezosa como punto inicial, usa `periodic:v:prefijo:período`. Escribe los índices de los dígitos separados por comas. Por ejemplo, `periodic:0::1` repite el dígito 1 desde el exponente 0, con prefijo vacío.
+- El zoom euclidiano mueve la cámara con rueda, arrastre o gesto táctil. La carta proyectiva recalcula las coordenadas, la conjugada y su grafo. Puedes exportar el fractal en PNG, el experimento en JSON y el grafo en SVG.
+- El grafo bueno tiene una arista por clase. En mala reducción, el peso cuenta las preimágenes geométricas de la muestra indicada en la arista. Un testigo acredita esa muestra en $K$. La imagen geométrica puede contener más $K$-puntos que los alcanzados desde el dominio en $K$.
+- En Ciclos $z^2+c$ se muestra el período de la órbita de $0$ en el cociente finito y el resultado de aplicar la desigualdad general de Hensel al representante del ciclo.
 
-## Cómo extender
+## Módulos y verificación
 
-- **Añadir un preset:** agrega un objeto a `PRESETS` en `presets.js` con `id`, `name`, `expr`, `a`, `b`, `c`, `iters`, `desc` y `legend` (opcionalmente `featured: true` y `chip: "Corto"` para aparecer como acceso rápido).
-- **Añadir un esquema de color:** agrega una entrada a `COLOR_SCHEMES` y una rama en `colorForBall` dentro de `padic.js`, más su `<option>` en `index.html`.
-- **Verificación de sintaxis:**
-  ```bash
-  node --check padic.js
-  node --check parser.js
-  node --check presets.js
-  node --check mandelbrot.js
-  node --check renderer.js
-  node --check app.js
-  ```
+`src/core/` implementa el cuerpo local, el parser, las operaciones de dinámica y el motor BigInt. `src/workers/` ejecuta el cálculo con un protocolo versionado y usa el hilo principal cuando el navegador bloquea el Worker. `src/projections/` contiene la carta algebraica y el encaje de Hölder. `src/render/` y `src/ui/` contienen la cámara, las vistas y el estado compartible.
+
+La UI limita el cálculo a 250 vértices y el grado de entrada a 24. Los anillos con cambios de pendiente interiores devuelven un estado específico. Consulta [el contrato](../docs/MATH_CONTRACT.md) para el alcance geométrico y [los ejemplos](../shared/presets.json) para las especializaciones de cada familia.
+
+```bash
+python3 -m unittest discover -s tests -v
+python3 tests/run_web_contract.py  # macOS, con JavaScriptCore
+```
+
+Con Node y las dependencias de prueba instaladas en `webapp/`, ejecuta `npm test` para Vitest y `npm run test:e2e` para el navegador de Playwright. La matriz de CI instala Chromium y ejecuta ambas suites.
