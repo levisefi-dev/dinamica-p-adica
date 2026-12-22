@@ -62,11 +62,29 @@ function validate(source) {
   return state;
 }
 
+function parseExactURLPayload(raw) {
+  const token=/[\t\n\r ]+|[{}\[\]:,]|"(?:[^"\\]|\\[\s\S])*"|\b(?:true|false|null)\b|(-?(?:0|[1-9]\d*)(?:\.\d+)?(?:[eE][+-]?\d+)?)/y;
+  let normalized="";
+  while (token.lastIndex<raw.length) {
+    const match=token.exec(raw);
+    if (!match) throw new SyntaxError("invalid JSON token");
+    const number=match[1];
+    if (number!==undefined) {
+      if (/[.eE]/.test(number)) throw new RangeError("floating-point literal not allowed");
+      const value=Number(number);
+      normalized+=Number.isSafeInteger(value)&&String(value)===number?number:JSON.stringify(number);
+    } else {
+      normalized+=match[0];
+    }
+  }
+  return JSON.parse(normalized);
+}
+
 export function fromURL(url) {
   const raw=url.searchParams.get("lab");
   if (!raw || raw.length>8500) return {...DEFAULT_STATE};
   try {
-    const data=JSON.parse(raw);
+    const data=parseExactURLPayload(raw);
     return data.v===1?validate(data):{...DEFAULT_STATE};
   } catch { return {...DEFAULT_STATE}; }
 }

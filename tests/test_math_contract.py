@@ -384,7 +384,16 @@ class OptionalOracles(unittest.TestCase):
             M = PGL2(k, *CASES["T1"][0]["gamma"])
             d = f.degree
             determinant = resultant(*f.raw_conjugate(M), d)
-            self.assertEqual(k(str(determinant)), M.determinant**(d**2+d) * f.resultant)
+            expected = M.determinant**(d**2+d) * f.resultant
+            self.assertEqual(k(str(determinant)), expected)
+            # Multiplier invariance for 2-cycles through infinity (1/z -> 1, 1/z^2 -> 0)
+            p_inf_to_0 = pari("u^2/(1+2*u)").deriv("u").subst("u", 0)
+            f_inv = parse_rational("1/z", k)
+            x_inf = ProjectivePoint(k, 1, 0)
+            self.assertEqual(multiplier(f_inv, x_inf, 2), k(str(pari("1"))))
+            self.assertEqual(multiplier(f_inv.conjugate(M), M(x_inf), 2), k(str(pari("1"))))
+            self.assertEqual(int(p_inf_to_0), 0)
+            self.assertEqual(multiplier(parse_rational("1/z^2", k), x_inf, 2), k(str(p_inf_to_0)))
 
         with self.subTest(case="T2"):
             k, f = setup_case(CASES["T2"][0])
@@ -402,6 +411,18 @@ class OptionalOracles(unittest.TestCase):
                 valuation = int(resultant(conjugate.P, conjugate.Q, 3).valuation(3))
                 self.assertEqual(valuation, 3 * abs(1 - 2*s))
                 self.assertEqual(valuation, conjugate.resultant_valuation)
+
+        with self.subTest(case="T4_ramified"):
+            k_ram = LocalField(3, e=2, E=(-3, 0, 1))
+            f_ram = parse_rational("p*z^3", k_ram)
+            conj_ram = f_ram.conjugate(PGL2.zoom(k_ram, 0, -1))
+            self.assertTrue(conj_ram.good_reduction)
+            # Over Q(sqrt(3)), gamma(z) = pi*z gives f^gamma(w) = 3 * pi^(-2) * w^3 = w^3
+            t = pari("Mod(t, t^2 - 3)")
+            lead = 3 * t**(-2)
+            self.assertEqual(int(pari.lift(lead)), 1)
+            self.assertEqual(conj_ram.P, (k_ram.zero, k_ram.zero, k_ram.zero, k_ram.one))
+            self.assertEqual(conj_ram.Q, (k_ram.one,))
 
         with self.subTest(case="T7"):
             k, f = setup_case(CASES["T7"][0])
@@ -425,6 +446,9 @@ class OptionalOracles(unittest.TestCase):
                 if (root - 1).valuation(2) < 2:
                     root = -root
                 self.assertGreaterEqual((center - root).valuation(2), precision - 1)
+            # Negative case: 5 is not a square in Q_2 (issquare(5 + O(2^4)) == 0)
+            self.assertEqual(int(pari("issquare(5 + O(2^4))")), 0)
+            self.assertIsNone(hensel((-5, 0, 1), k.one, 8))
 
     @unittest.skipUnless(find_spec("sage"), "SageMath no instalado")
     def test_sage_T1_T2(self):

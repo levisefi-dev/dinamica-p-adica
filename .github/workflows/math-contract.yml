@@ -22,8 +22,8 @@ jobs:
       - uses: actions/setup-python@v6
         with:
           python-version: '3.14'
-      - run: sudo apt-get update && sudo apt-get install -y libpari-dev
-      - run: pip install cypari2
+      - run: sudo apt-get update && sudo apt-get install -y libpari-dev libgmp-dev build-essential
+      - run: pip install cython cypari2
       - run: python3 -c 'from cypari2 import Pari; Pari()'
       - run: python3 -m unittest tests.test_math_contract.OptionalOracles.test_pari_oracles_T1_T2_T4_T7_T12 -v
   web:

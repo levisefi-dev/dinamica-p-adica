@@ -13,6 +13,7 @@ import {uniformResidue} from "../src/render/mandelbrot-renderer.js";
 import {composeWithInversion,parseExactJsonList,readDomain} from "../src/ui/inputs.js";
 import {previewMath} from "../src/ui/latex-ui.js";
 import {loadPresets} from "../src/ui/presets.js";
+import {DEFAULT_STATE,fromURL} from "../src/ui/store.js";
 
 function check(condition,message="assertion failed") { if(!condition) throw new Error(message); }
 function eq(a,b) { check(encodeExact(a)===encodeExact(b),`expected ${encodeExact(b)}, got ${encodeExact(a)}`); }
@@ -249,6 +250,14 @@ export function registerContract(test,cases,presets) {
     const nested=parseExactJsonList('[[0, "3/1"], 0, 1]',"E");
     eq(nested,[["0","3/1"],"0","1"]);
     eq(new LocalField(3,{e:2,f_K:2,E:nested}).pi.valuation,1);
+    const mockURL=raw=>({searchParams:{get:k=>k==="lab"?raw:null}});
+    eq(fromURL(mockURL('{"v":1,"e":2,"E":[-3.0000000000000001,0,1]}')),DEFAULT_STATE);
+    eq(fromURL(mockURL('{"v":1,"e":2,"E":[-3e0,0,1]}')),DEFAULT_STATE);
+    const okURL=fromURL(mockURL('{"v":1,"e":2,"E":[-3,0,1]}'));
+    eq([okURL.e,okURL.E],[2,[-3,0,1]]);
+    const bigURL=fromURL(mockURL('{"v":1,"e":2,"E":[9007199254740993,0,1]}'));
+    eq(bigURL.E,["9007199254740993",0,1]);
+    check(new LocalField(5).representative(2,"teichmuller",0).zero);
   });
   test("COD-03 · modular Teichmüller lifting completes the unramified orbit",()=>{
     const engine=new BigIntEngine(), t0=Date.now();

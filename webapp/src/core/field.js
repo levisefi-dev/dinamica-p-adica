@@ -289,6 +289,7 @@ export class LocalField {
       throw new RangeError("this Teichmüller lift lies in the completion; request a certified precision");
     }
     if (!Number.isSafeInteger(precision)) throw new TypeError("absolute precision must be a safe integer");
+    if (precision<1) return this.approximate(this.zero,precision);
     const target=Math.ceil(precision/this.e), key=`${index}:${target}`;
     if (!this.teich.has(key)) {
       const gInt=this.g.map(c=>c.n);
