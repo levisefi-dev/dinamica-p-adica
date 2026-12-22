@@ -365,18 +365,66 @@ class Contract(unittest.TestCase):
 
 class OptionalOracles(unittest.TestCase):
     @unittest.skipUnless(find_spec("cypari2"), "cypari2 no instalado")
-    def test_pari_T2_T7(self):
+    def test_pari_oracles_T1_T2_T4_T7_T12(self):
         from cypari2 import Pari
-        pari=Pari()
-        self.assertEqual(int(pari("polresultant(5*x^2+x,1)")),1)
-        self.assertEqual(int(pari("matdet([5,1,0,0;0,5,1,0;0,0,1,0;0,0,0,1])")),25)
-        k,f=setup_case(CASES["T7"][0])
-        points=orbit(f,k("1/3"),3).points[:-1]
-        for x in points:
-            X,Y=map(pari,map(str,(x.X,x.Y)))
-            u,v=f.raw_value(x)
-            self.assertEqual(min(int((3*X*X+X*Y).valuation(3)),int((Y*Y).valuation(3))),
-                             min(u.valuation,v.valuation))
+        pari = Pari()
+
+        def resultant(P, Q, degree):
+            rows = []
+            for poly in (P, Q):
+                coefficients = list(map(str, poly)) + ["0"] * (degree + 1 - len(poly))
+                for shift in range(degree):
+                    rows.append(["0"] * shift + coefficients[::-1] + ["0"] * (degree - 1 - shift))
+            matrix = ";".join(",".join(row) for row in rows)
+            return pari(f"[{matrix}]").matdet()
+
+        with self.subTest(case="T1"):
+            k = LocalField(5)
+            f = parse_rational("1/(z^2+2*z)", k)
+            M = PGL2(k, *CASES["T1"][0]["gamma"])
+            d = f.degree
+            determinant = resultant(*f.raw_conjugate(M), d)
+            self.assertEqual(k(str(determinant)), M.determinant**(d**2+d) * f.resultant)
+
+        with self.subTest(case="T2"):
+            k, f = setup_case(CASES["T2"][0])
+            self.assertEqual(k(str(abs(resultant(f.P, f.Q, f.degree)))), f.resultant)
+            affine = [pari.Polrev([pari(str(c)) for c in poly]) for poly in (f.P, f.Q)]
+            affine_resultant = pari.polresultant(*affine)
+            self.assertEqual(int(affine_resultant), 1)
+            self.assertNotEqual(k(str(affine_resultant)), f.resultant)
+
+        k = LocalField(3)
+        f = parse_rational("p*z^3", k)
+        for s in range(-4, 5):
+            with self.subTest(case="T4", s=s):
+                conjugate = f.conjugate(PGL2.zoom(k, 0, -s))
+                valuation = int(resultant(conjugate.P, conjugate.Q, 3).valuation(3))
+                self.assertEqual(valuation, 3 * abs(1 - 2*s))
+                self.assertEqual(valuation, conjugate.resultant_valuation)
+
+        with self.subTest(case="T7"):
+            k, f = setup_case(CASES["T7"][0])
+            result = orbit(f, k("1/3"), 3)
+            losses = []
+            for point in result.points[:-1]:
+                X, Y = map(pari, map(str, (point.X, point.Y)))
+                losses.append(int(min((3*X*X + X*Y).valuation(3), (Y*Y).valuation(3))))
+            self.assertEqual(tuple(losses), result.losses)
+
+        with self.subTest(case="T12"):
+            k = LocalField(2)
+            witness = hensel((-17, 0, 1), k.one, 8)
+            self.assertIsNotNone(witness)
+            self.assertEqual(witness.root.precision, 8)
+            center = pari(str(witness.root.center))
+            # The square root can lose one digit at p=2. Use one extra
+            # digit in the input to compare the full certified precision.
+            for precision in (8, 9):
+                root = pari(f"sqrt(17 + O(2^{precision}))")
+                if (root - 1).valuation(2) < 2:
+                    root = -root
+                self.assertGreaterEqual((center - root).valuation(2), precision - 1)
 
     @unittest.skipUnless(find_spec("sage"), "SageMath no instalado")
     def test_sage_T1_T2(self):

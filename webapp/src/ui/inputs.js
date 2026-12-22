@@ -7,6 +7,23 @@ export function readInteger(raw,name,min,max) {
   return value;
 }
 
+export function parseExactJsonList(raw,name) {
+  if(raw.length>2048) throw new Error(`Entrada demasiado larga en ${name}.`);
+  if(!raw.trim()) return null;
+  const token=/[\t\n\r ]+|[\[\],]|"(?:[^"\\]|\\[\s\S])*"|(-?(?:0|[1-9]\d*))/y;
+  const invalid=()=>new Error(`Escribe una lista JSON de enteros o cadenas en ${name}.`);
+  let normalized="";
+  while(token.lastIndex<raw.length) {
+    const match=token.exec(raw);
+    if(!match) throw invalid();
+    normalized+=match[1]===undefined?match[0]:JSON.stringify(match[1]);
+  }
+  let result;
+  try { result=JSON.parse(normalized); } catch { throw invalid(); }
+  if(!Array.isArray(result)) throw invalid();
+  return result;
+}
+
 export function readDomain({kind,center,m,outer}) {
   const domainM=readInteger(m,"domainM",-30,30);
   const domainOuter=readInteger(outer,"domainOuter",-30,30);
@@ -22,7 +39,7 @@ export function readMatrix(raw) {
   return matrix;
 }
 
-export function invertMatrix(raw) {
+export function composeWithInversion(raw) {
   const [a,b,c,d]=readMatrix(raw);
   return [c,d,a,b].join(", ");
 }

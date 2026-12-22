@@ -278,23 +278,36 @@ export class LocalField {
       if (this.p===2n || this.f_K!==1) throw new RangeError("balanced digits require odd p and f_K=1");
       return this.element(index>this.p/2n ? index-this.p : index);
     }
-    const naive=this.element(Array.from({length:this.f_K},(_,i)=>index/this.p**BigInt(i)%this.p));
-    if (mode==="naive") return naive;
+    const naive=Array.from({length:this.f_K},(_,i)=>index/this.p**BigInt(i)%this.p);
+    if (mode==="naive") return this.element(naive);
     if (mode!=="teichmuller") throw new RangeError("unknown digit mode");
     if (index<2n || (this.f_K===1 && index===this.p-1n)) return this.element(index>1n?-1n:index);
-    if (precision===null && naive.pow(this.q-1n).eq(this.one)) return naive;
-    if (precision===null) throw new RangeError("this Teichmüller lift lies in the completion; request a certified precision");
-    const key=`${index}:${precision}`;
-    if (!this.teich.has(key)) {
-      let x=naive, valid=this.e;
-      while (valid<precision) {
-        const correction=x.pow(this.q-1n).sub(this.one).div(this.element(this.q-1n).mul(x.pow(this.q-2n)));
-        x=this.approximate(x.sub(correction),valid*2).center;
-        valid*=2;
-      }
-      this.teich.set(key,this.approximate(x,precision));
+    const order=this.q-1n;
+    if (precision===null) {
+      const exact=this.element(naive);
+      if (exact.pow(order).eq(this.one)) return exact;
+      throw new RangeError("this Teichmüller lift lies in the completion; request a certified precision");
     }
-    return this.teich.get(key);
+    if (!Number.isSafeInteger(precision)) throw new TypeError("absolute precision must be a safe integer");
+    const target=Math.ceil(precision/this.e), key=`${index}:${target}`;
+    if (!this.teich.has(key)) {
+      const gInt=this.g.map(c=>c.n);
+      let x=naive, k=1;
+      while (k<target) {
+        k=Math.min(target,k*2);
+        const M=this.p**BigInt(k), gMod=gInt.map(c=>mod(c,M));
+        // The error is already zero modulo the previous power of p, so
+        // replacing the inverse derivative by x / order preserves this lift.
+        const delta=powMod(x,order,gMod,M);
+        delta[0]=mod(delta[0]-1n,M);
+        const scale=inverseMod(order,M);
+        const correction=mulMod(x,delta,gMod,M);
+        x=reduceMod(Array.from({length:Math.max(x.length,correction.length)},
+          (_,i)=>(x[i]??0n)-scale*(correction[i]??0n)),gMod,M);
+      }
+      this.teich.set(key,this.element(x));
+    }
+    return this.approximate(this.teich.get(key),precision);
   }
 
   *digits(x,n,mode="teichmuller") {

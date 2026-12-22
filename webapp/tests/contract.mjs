@@ -10,7 +10,7 @@ import {VisualModel} from "../src/projections/fractal-model.js";
 import {DynamicsRenderer} from "../src/render/dynamics-renderer.js";
 import {cycleBackboneLayout,transitionLayout} from "../src/render/functional-graph-svg.js";
 import {uniformResidue} from "../src/render/mandelbrot-renderer.js";
-import {invertMatrix,readDomain} from "../src/ui/inputs.js";
+import {composeWithInversion,parseExactJsonList,readDomain} from "../src/ui/inputs.js";
 import {previewMath} from "../src/ui/latex-ui.js";
 import {loadPresets} from "../src/ui/presets.js";
 
@@ -227,6 +227,38 @@ export function registerContract(test,cases,presets) {
       exact.points.map(({chart,digits,classId})=>({chart,digits,classId})));
     check(lazy.points.every(point=>point.precision>=payload.precision));
   });
+  test("COD-01 · quadratic certificates use the exact parameter",()=>{
+    const engine=new BigIntEngine(), payload={p:7,level:2};
+    const {selected,selectedResidue,samples}=engine.execute("quadratic",{...payload,c:"86"});
+    eq(selected.c,86n);
+    eq(selected.hensel,"HENSEL_NOT_CERTIFIED");
+    eq(selectedResidue,37n);
+    check(samples.every(sample=>sample.c>=0n && sample.c<49n));
+    check(samples.some(sample=>sample.c===selectedResidue));
+    eq(engine.execute("quadratic",{...payload,c:"37"}).selected.hensel,"HENSEL_CERTIFIED");
+  });
+  test("COD-02 · exact JSON coefficients preserve integers and rational strings",()=>{
+    for(const invalid of ["[-3.0000000000000001, 0, 1]","[-3e0, 0, 1]","[null]","[01]","[1,]"])
+      throws(()=>parseExactJsonList(invalid,"E"),/lista JSON/);
+    eq(parseExactJsonList("  ","E"),null);
+    throws(()=>parseExactJsonList(" ".repeat(2049),"E"),/demasiado larga/);
+    eq(parseExactJsonList("[9007199254740993, 1]","g"),["9007199254740993","1"]);
+    const E=parseExactJsonList("[-3, 0, 1]","E");
+    eq(E,["-3","0","1"]);
+    eq(new LocalField(3,{e:2,E}).pi.valuation,1);
+    const nested=parseExactJsonList('[[0, "3/1"], 0, 1]',"E");
+    eq(nested,[["0","3/1"],"0","1"]);
+    eq(new LocalField(3,{e:2,f_K:2,E:nested}).pi.valuation,1);
+  });
+  test("COD-03 · modular Teichmüller lifting completes the unramified orbit",()=>{
+    const engine=new BigIntEngine(), t0=Date.now();
+    const {itinerary}=engine.execute("experiment",{field:{p:31,f_K:2},expression:"z^2+alpha",
+      start:"alpha",precision:24,level:1,steps:80});
+    const elapsed=Date.now()-t0;
+    eq(itinerary.points.length,81);
+    check(itinerary.points.every(point=>point.precision>=24));
+    check(elapsed<2000,`expected under 2000 ms, got ${elapsed} ms`);
+  });
   test("domain inputs reject invalid annulus order and out-of-range exponents",()=>{
     const domain={kind:"annulus",center:"0",m:"2",outer:"1"};
     eq(readDomain(domain),{domainKind:"annulus",domainCenter:"0",domainM:2,domainOuter:1});
@@ -234,10 +266,10 @@ export function registerContract(test,cases,presets) {
     throws(()=>readDomain({...domain,m:"31"}),/fuera de rango en domainM/);
     throws(()=>readDomain({...domain,outer:"-31"}),/fuera de rango en domainOuter/);
   });
-  test("matrix inversion validates the input and swaps rows",()=>{
-    throws(()=>invertMatrix("1, 2, 3"),/cuatro entradas/);
-    throws(()=>invertMatrix("1, , 3, 4"),/cuatro entradas/);
-    eq(invertMatrix("1, 2, 3, 4"),"3, 4, 1, 2");
+  test("composition with inversion validates the input and swaps rows",()=>{
+    throws(()=>composeWithInversion("1, 2, 3"),/cuatro entradas/);
+    throws(()=>composeWithInversion("1, , 3, 4"),/cuatro entradas/);
+    eq(composeWithInversion("1, 2, 3, 4"),"3, 4, 1, 2");
   });
   test("ASCII math preview renders converted LaTeX with trust disabled",()=>{
     const saved=Object.getOwnPropertyDescriptor(globalThis,"katex");

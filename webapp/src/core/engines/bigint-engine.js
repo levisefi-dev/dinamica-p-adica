@@ -1,4 +1,4 @@
-import {INF,LocalField,PrecisionExhausted,ProjectivePoint,Residue} from "../field.js";
+import {INF,LocalField,PrecisionExhausted,ProjectivePoint,Residue,mod} from "../field.js";
 import {PGL2,divmodPoly,polynomialGcd,trim} from "../algebra.js";
 import {parseRational} from "../latex-parser.js";
 import {Annulus,ClosedDisk,ElementSource,OpenDisk,classIndex,functionalGraph,image,orbit,parsePeriodicStart,
@@ -154,20 +154,21 @@ export class BigIntEngine extends MathEngine {
     const level=integerIn(payload.level,1,LIMITS.parameterLevel,"LEVEL_BUDGET_EXCEEDED");
     const m=k.p**BigInt(level), c=BigInt(payload.c);
     const classify=value=>{
-      const param=(value%m+m)%m, key=`${k.p}:${level}:${param}`;
+      const key=`${k.p}:${level}:${value}`;
       if (!this.cycles.has(key)) {
         if (this.cycles.size>=128) this.cycles.delete(this.cycles.keys().next().value);
-        try { this.cycles.set(key,quadraticCycle(k.p,level,param,{maxSteps:12000})); }
+        try { this.cycles.set(key,quadraticCycle(k.p,level,value,{maxSteps:12000})); }
         catch(error) {
           if (error.message!=="CYCLE_BUDGET_EXCEEDED") throw error;
           this.cycles.set(key,{error:error.message});
         }
       }
-      return {c:param,...this.cycles.get(key)};
+      return {c:value,...this.cycles.get(key)};
     };
-    const candidates=new Set([0n,c]);
+    const selectedResidue=mod(c,m);
+    const candidates=new Set([0n,selectedResidue]);
     const count=Math.min(48,Number(m<48n?m:48n));
     for (let i=0;i<count;i++) candidates.add(BigInt(i)*m/BigInt(count));
-    return {modulus:m,selected:classify(c),samples:[...candidates].map(classify)};
+    return {modulus:m,selected:classify(c),selectedResidue,samples:[...candidates].map(classify)};
   }
 }

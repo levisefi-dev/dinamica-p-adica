@@ -26,7 +26,8 @@ function validate(source) {
   state.e=int(source.e,1,LIMITS.e,state.e);
   state.f_K=int(source.f_K,1,LIMITS.f_K,state.f_K);
   if(BigInt(state.p)**BigInt(state.f_K)>BigInt(LIMITS.residueSize)) state.f_K=1;
-  if(Array.isArray(source.g)&&source.g.length===state.f_K+1&&source.g.every(Number.isSafeInteger)) state.g=source.g;
+  if(Array.isArray(source.g)&&source.g.length===state.f_K+1&&
+      source.g.every(c=>typeof c==="string"?/^-?\d+$/.test(c):Number.isSafeInteger(c))) state.g=source.g;
   if(Array.isArray(source.E)&&source.E.length===state.e+1&&source.E.every(c=>coefficient(c)||
       Array.isArray(c)&&c.length<=state.f_K&&c.every(coefficient))) state.E=source.E;
   try { parseAST(source.formula); state.formula=source.formula; } catch { /* Use the default formula. */ }

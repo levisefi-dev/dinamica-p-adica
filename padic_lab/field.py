@@ -266,28 +266,37 @@ class LocalField:
             if self.f_K != 1 or self.p == 2:
                 raise ValueError("balanced digits require odd p and f_K=1")
             return self(index - self.p if index > self.p // 2 else index)
-        naive = self(tuple(index // self.p**i % self.p for i in range(self.f_K)))
+        naive = tuple(index // self.p**i % self.p for i in range(self.f_K))
         if mode == "naive":
-            return naive
+            return self(naive)
         if mode != "teichmuller":
             raise ValueError("unknown digit mode")
         if index < 2 or (self.f_K == 1 and index == self.p - 1):
             return self(-1 if index > 1 else index)
-        if precision is None and naive**(self.q - 1) == self.one:
-            return naive
+        order = self.q - 1
         if precision is None:
+            exact = self(naive)
+            if exact**order == self.one:
+                return exact
             raise ValueError("this Teichmüller lift lies in the completion; request a certified precision")
+        if type(precision) is not int:
+            raise TypeError("absolute precision must be an integer")
         if precision < 1:
             return self.approximate(0, precision)
-        key = (index, precision)
+        target = -(-precision // self.e)
+        key = (index, target)
         if key not in self._teich:
-            x, valid = naive, self.e
-            while valid < precision:
-                x = self.approximate(x - (x**(self.q - 1) - 1) /
-                                     ((self.q - 1) * x**(self.q - 2)), valid * 2).center
-                valid *= 2
-            self._teich[key] = self.approximate(x, precision)
-        return self._teich[key]
+            g_int = tuple(c.numerator for c in self.g)
+            x, k = naive, 1
+            while k < target:
+                k = min(target, 2 * k)
+                M = self.p**k
+                g_mod = tuple(c % M for c in g_int)
+                delta = _add(_mod_pow(x, order, g_mod, M), (-1,))
+                correction = _mod_poly(_mul(x, delta), g_mod, M)
+                x = _mod_poly(_add(x, _scale(correction, -pow(order, -1, M))), g_mod, M)
+            self._teich[key] = self(x)
+        return self.approximate(self._teich[key], precision)
 
     def digits(self, value, n, mode="teichmuller"):
         if n < 0 or (isinstance(value, Approximate) and value.precision < n):

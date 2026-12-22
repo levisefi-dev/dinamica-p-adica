@@ -11,7 +11,7 @@ import {FunctionalGraphSVG} from "../render/functional-graph-svg.js";
 import {QuadraticRenderer,uniformResidue} from "../render/mandelbrot-renderer.js";
 import {MathWorkerClient} from "../workers/client.js";
 import {loadKatex,previewMath} from "./latex-ui.js";
-import {invertMatrix,readDomain,readInteger,readMatrix} from "./inputs.js";
+import {composeWithInversion,parseExactJsonList,readDomain,readInteger,readMatrix} from "./inputs.js";
 import {loadPresets} from "./presets.js";
 import {DEFAULT_STATE,Store,fromURL,toURL} from "./store.js";
 
@@ -173,7 +173,7 @@ export function mountApp(root=document) {
       const start=state.start;
       if(mode==="quadratic") {
         const result=await worker.execute("quadratic",{p:state.p,level:state.parameterLevel,c:state.parameter});
-        quadratic.setSamples(state.p,state.parameterLevel,result.samples,result.selected.c);
+        quadratic.setSamples(state.p,state.parameterLevel,result.samples,result.selectedResidue);
         const cycle=result.selected;
         by("quadratic-summary").textContent=cycle.error?textFor(cycle.error):
           `Período ${cycle.period} · preperíodo ${cycle.tail} · λ ≡ ${cycle.multiplier} · módulo ${result.modulus}`;
@@ -208,13 +208,6 @@ export function mountApp(root=document) {
     const number=(name,min,max)=>readInteger(value(name),name,min,max);
     const p=number("p",2,LIMITS.prime);
     if(!isPrime(BigInt(p))) throw new Error("p debe ser primo.");
-    const parseArray=name=>{
-      if(!value(name).trim()) return null;
-      if(value(name).length>2048) throw new Error(`Entrada demasiado larga en ${name}.`);
-      const result=JSON.parse(value(name));
-      if(!Array.isArray(result)) throw new Error(`Escribe una lista JSON en ${name}.`);
-      return result;
-    };
     const formula=value("formula").trim();
     parseAST(formula);
     const parameters={};
@@ -230,7 +223,8 @@ export function mountApp(root=document) {
     if(!["inf","∞"].includes(start) && !parsePeriodicStart(start,BigInt(p)**BigInt(f_K)))
       parseAST(start,{maxBytes:256});
     const matrix=chartMode==="matrix"?readMatrix(value("matrix")):store.state.matrix;
-    return {p,e:number("e",1,LIMITS.e),f_K,g:parseArray("g"),E:parseArray("E"),formula,...parameters,digitMode,
+    return {p,e:number("e",1,LIMITS.e),f_K,g:parseExactJsonList(value("g"),"g"),
+      E:parseExactJsonList(value("E"),"E"),formula,...parameters,digitMode,
       level:number("level",1,8),precision:number("precision",1,LIMITS.precision),steps:number("steps",0,LIMITS.steps),
       start,chartMode,center:value("center").trim(),zoomPower:number("zoomPower",-30,30),
       matrix,selection:null,hover:null,step:0,playing:false};
@@ -314,7 +308,7 @@ export function mountApp(root=document) {
   by("chart-invert").addEventListener("click",()=>{
     const mode=by("chartMode").value;
     try {
-      if(mode==="matrix") by("matrix").value=invertMatrix(by("matrix").value);
+      if(mode==="matrix") by("matrix").value=composeWithInversion(by("matrix").value);
       else by("chartMode").value=({zoom:"invertedZoom",invertedZoom:"zoom",inversion:"identity"})[mode]??"inversion";
       apply();
     } catch(error) { worker.cancel(); failure(error); }
