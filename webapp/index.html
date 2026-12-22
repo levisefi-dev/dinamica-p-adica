@@ -63,13 +63,43 @@
       <div class="split">
         <article class="panel visualization">
           <header class="panel-heading">
-            <div><h2>Fractal proyectivo</h2><p>Encaje de Hölder en el plano</p></div>
+            <div><h2>Fractal proyectivo</h2><p id="fractal-subtitle">Encaje estereográfico con inversión (lupa ℙ¹)</p></div>
             <div class="panel-actions">
-              <button id="camera-reset" type="button">Centrar cámara</button>
+              <button id="camera-reset" type="button">Todo ℙ¹</button>
+              <button id="camera-ok" type="button">Zoom 𝒪_K</button>
               <button id="fractal-export" type="button" disabled>Exportar PNG</button>
             </div>
           </header>
+          <div class="visual-toolbar" aria-label="Opciones visuales del fractal">
+            <label>Proyección
+              <select id="projection">
+                <option value="stereo">Lupa estereográfica (1/z)</option>
+                <option value="holder">Anillo de Hölder</option>
+              </select>
+            </label>
+            <label>Color
+              <select id="colorScheme">
+                <option value="sectors">Regiones + lóbulos</option>
+                <option value="regions">3 Regiones (|z|&lt;1, =1, &gt;1)</option>
+                <option value="rainbow_inf">Arcoíris ∞</option>
+                <option value="classic">Clásico Q_p.py</option>
+              </select>
+            </label>
+            <label>Densidad
+              <select id="density">
+                <option value="medium">Media</option>
+                <option value="high">Alta</option>
+                <option value="ultra">Máx</option>
+              </select>
+            </label>
+            <div class="layer-checks">
+              <label class="check-label"><input id="layer-backdrop" type="checkbox" checked> Fondo</label>
+              <label class="check-label"><input id="layer-trails" type="checkbox" checked> Estelas</label>
+              <label class="check-label"><input id="layer-labels" type="checkbox" checked> Etiquetas</label>
+            </div>
+          </div>
           <canvas id="fractal" aria-label="Encaje fractal de las clases proyectivas"></canvas>
+          <div id="color-legend" class="color-legend" aria-label="Leyenda de regiones"></div>
           <div class="orbit-controls">
             <button id="previous" type="button" aria-label="Una iteración atrás">−1</button>
             <button id="animate" type="button">Reproducir</button>

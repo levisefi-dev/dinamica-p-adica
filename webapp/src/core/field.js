@@ -11,7 +11,7 @@ export function gcdInteger(a, b) {
   return a < 0n ? -a : a;
 }
 
-function inverseMod(a, m) {
+export function inverseMod(a, m) {
   let [u, v, x, y] = [mod(a, m), m, 1n, 0n];
   while (v) {
     const q = u / v;

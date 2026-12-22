@@ -107,3 +107,22 @@ dd { margin: 0; overflow-wrap: anywhere; }
   display: grid; grid-template-columns: auto minmax(5rem, 12rem); align-items: center;
   gap: .7rem; font-size: .76rem; color: var(--muted); margin-top: .75rem;
 }
+
+.panel-actions { display: flex; flex-wrap: wrap; gap: .4rem; }
+.visual-toolbar {
+  display: flex; flex-wrap: wrap; align-items: flex-end; gap: .55rem;
+  padding: .55rem 1rem; border-bottom: 1px solid var(--edge); background: #0c1c24;
+}
+.visual-toolbar label { display: grid; gap: .18rem; font-size: .72rem; color: var(--muted); }
+.visual-toolbar select { padding: .34rem .5rem; font-size: .78rem; }
+.layer-checks { display: flex; flex-wrap: wrap; align-items: center; gap: .6rem; padding-bottom: .25rem; }
+.layer-checks .check-label {
+  display: inline-flex; align-items: center; gap: .28rem; font-size: .75rem; color: var(--ink); cursor: pointer;
+}
+.layer-checks input[type="checkbox"] { width: auto; accent-color: var(--teal); padding: 0; }
+.color-legend {
+  display: flex; flex-wrap: wrap; gap: .75rem; padding: .42rem 1rem;
+  font-size: .73rem; color: var(--muted); border-top: 1px solid var(--edge); background: #0b1820;
+}
+.swatch-item { display: inline-flex; align-items: center; gap: .35rem; }
+.swatch { display: inline-block; width: 1.15rem; height: .45rem; border-radius: 3px; }

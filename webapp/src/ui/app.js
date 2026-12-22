@@ -5,6 +5,7 @@ import {parsePeriodicStart} from "../core/dynamics.js";
 import {parseAST} from "../core/latex-parser.js";
 import {ProjectiveChart} from "../projections/chart.js";
 import {VisualModel} from "../projections/fractal-model.js";
+import {COLOR_SCHEMES,StereographicInversionModel,colorForBall} from "../projections/stereographic-inversion.js";
 import {DynamicsRenderer} from "../render/dynamics-renderer.js";
 import {downloadBlob} from "../render/download.js";
 import {FunctionalGraphSVG} from "../render/functional-graph-svg.js";
@@ -42,9 +43,12 @@ export function mountApp(root=document) {
     by("start").value=start;
     calculate();
   };
-  const dynamics=new DynamicsRenderer(by("fractal"),{onHover:hover,onSelect:choose,onStep:()=>{
+  const dynamics=new DynamicsRenderer(by("fractal"),{onHover:hover,onSelect:choose,onStep:nextStep=>{
     const length=data?.itinerary.points.length??0;
-    if(length>1) store.update({step:(store.state.step+1)%length});
+    if(length>1) {
+      const target=typeof nextStep==="number"?Math.min(length-1,Math.max(0,nextStep)):(store.state.step+1)%length;
+      store.update({step:target});
+    }
   }});
   const graph=new FunctionalGraphSVG(by("graph"),{onHover:hover,onSelect:choose});
   const quadratic=new QuadraticRenderer(by("quadratic-plot"),value=>{
@@ -67,14 +71,30 @@ export function mountApp(root=document) {
   function writeControls() {
     const state=store.state;
     for(const name of ["p","e","f_K","formula","a","b","c","level","precision","steps","start",
-      "chartMode","center","zoomPower","digitMode","parameter","parameterLevel","domainKind","domainCenter","domainM","domainOuter"])
+      "chartMode","center","zoomPower","digitMode","projection","colorScheme","density",
+      "parameter","parameterLevel","domainKind","domainCenter","domainM","domainOuter"])
       by(name).value=String(state[name]);
     by("E").value=state.E?JSON.stringify(state.E):"";
     by("g").value=state.g?JSON.stringify(state.g):"";
     by("matrix").value=state.matrix.join(", ");
     by("syntax").value=state.formula.includes("\\")?"latex":"ascii";
+    renderColorLegend(state.colorScheme);
     syncSinger();
     preview();
+  }
+
+  function renderColorLegend(schemeId) {
+    const el=by("color-legend"), scheme=COLOR_SCHEMES[schemeId]??COLOR_SCHEMES.sectors;
+    el.replaceChildren();
+    for(const [swatch,label] of scheme.legend) {
+      const item=root.createElement("span");
+      item.className="swatch-item";
+      const dot=root.createElement("i");
+      dot.className="swatch";
+      dot.style.background=swatch;
+      item.append(dot,label);
+      el.append(item);
+    }
   }
 
   function syncSinger() {
@@ -121,10 +141,62 @@ export function mountApp(root=document) {
     ].filter(Boolean).join(" · "):"";
   }
 
+  function embedFlow(model,flow,colorScheme,q) {
+    if(!flow || !flow.nPts) return null;
+    const {nPts,steps,embedDepth,regions,sectors,colorV,classIds,charts,digits}=flow;
+    const total=steps*nPts;
+    const re=new Float64Array(total), im=new Float64Array(total), rad=new Float64Array(total);
+    const atInf=new Uint8Array(total), exhausted=new Uint8Array(total);
+    const rgb=new Array(nPts), coreRgb=new Array(nPts);
+    for(let i=0;i<nPts;i++) {
+      const c=colorForBall(colorScheme,regions[i],sectors[i],q,colorV[i]);
+      rgb[i]=c;
+      coreRgb[i]=[Math.min(255,Math.round(0.68*c[0]+82)),Math.min(255,Math.round(0.68*c[1]+82)),Math.min(255,Math.round(0.68*c[2]+82))];
+    }
+    const buf=new Array(embedDepth);
+    for(let idx=0;idx<total;idx++) {
+      const ch=charts[idx];
+      if(ch===2) { exhausted[idx]=1; atInf[idx]=1; continue; }
+      const base=idx*embedDepth;
+      for(let j=0;j<embedDepth;j++) buf[j]=digits[base+j];
+      const emb=model.embedPoint({chart:ch,digits:buf});
+      re[idx]=emb.x; im[idx]=emb.y; rad[idx]=emb.radius??0;
+      atInf[idx]=emb.atInf?1:0;
+    }
+    return {nPts,steps,re,im,rad,atInf,exhausted,rgb,coreRgb,classIds};
+  }
+
+  function renderVisualScene(result,{resetView=false}={}) {
+    if(!result) return;
+    const state=store.state;
+    const q=Number(result.field.q), p=Number(result.field.p), f_K=Number(result.field.f_K);
+    const isStereo=state.projection==="stereo";
+    const model=isStereo?
+      new StereographicInversionModel(q,{p,f_K,representatives:state.digitMode}):
+      new VisualModel(q,{representatives:state.digitMode});
+    const backdrop=isStereo?model.buildBackdrop({colorScheme:state.colorScheme}):model.buildBackdrop();
+    const vertices=isStereo?model.sampleDomain(result.graph?.points??[],state.colorScheme):model.sampleDomain(result.graph?.points??[]);
+    const orbit=result.itinerary.points.map(x=>model.embedPoint(x));
+    const flow=embedFlow(model,result.flow,state.colorScheme,q);
+    by("fractal-subtitle").textContent=isStereo?
+      "Encaje estereográfico con inversión (lupa ℙ¹)":"Encaje proyectivo de Hölder en el plano";
+    by("camera-ok").hidden=!isStereo;
+    dynamics.setScene({
+      mode:isStereo?"stereo":"holder",
+      backdrop,
+      vertices,
+      orbit,
+      flow,
+      labels:isStereo?model.getLabelAnchors(state.colorScheme):[],
+      limit:isStereo?model.limit:1.2,
+      r0:isStereo?model.r0:0.25,
+      interpolate:isStereo?(x0,y0,x1,y1,u)=>model.interpolate(x0,y0,x1,y1,u):null,
+    },{resetView});
+    renderColorLegend(state.colorScheme);
+  }
+
   function showDynamics(result) {
-    const model=new VisualModel(Number(result.field.q),{representatives:store.state.digitMode});
-    dynamics.setScene({backdrop:model.buildBackdrop(),vertices:model.sampleDomain(result.graph?.points??[]),
-      orbit:result.itinerary.points.map(x=>model.embedPoint(x))});
+    renderVisualScene(result);
     graph.setGraph(result.graph);
     by("graph-export").disabled=!result.graph;
     by("graph-summary").textContent=result.graphError?textFor(result.graphError):result.graph?.cycles?
@@ -186,6 +258,7 @@ export function mountApp(root=document) {
           field:{p:state.p,e:state.e,f_K:state.f_K,g:state.g,E:state.E},
           expression:state.formula,parameters:{a:state.a,b:state.b,c:state.c},chart:ProjectiveChart.request(state),
           start,startProjective:orbitStart,digitMode:state.digitMode,precision:state.precision,steps:state.steps,level:state.level,
+          flow:{density:state.density},
           domain:withDomain?{kind:state.domainKind,center:state.domainCenter,m:state.domainM,outer:state.domainOuter}:null,
         };
         const result=await worker.execute("experiment",input);
@@ -304,7 +377,25 @@ export function mountApp(root=document) {
     const blob=new Blob([encodeExact(experiment)],{type:"application/json"});
     downloadBlob(blob,"experimento-p-adico.json");
   });
-  by("camera-reset").addEventListener("click",()=>{dynamics.camera.reset();dynamics.invalidate();});
+  by("camera-reset").addEventListener("click",()=>dynamics.resetCamera("all"));
+  by("camera-ok").addEventListener("click",()=>dynamics.resetCamera("ok"));
+  by("projection").addEventListener("change",event=>{
+    store.update({projection:event.target.value});
+    renderVisualScene(data,{resetView:true});
+    syncURL();
+  });
+  by("colorScheme").addEventListener("change",event=>{
+    store.update({colorScheme:event.target.value});
+    renderVisualScene(data);
+    syncURL();
+  });
+  by("density").addEventListener("change",event=>{
+    store.update({density:event.target.value});
+    calculate();
+  });
+  by("layer-backdrop").addEventListener("change",event=>dynamics.setLayers({backdrop:event.target.checked}));
+  by("layer-trails").addEventListener("change",event=>dynamics.setLayers({trails:event.target.checked}));
+  by("layer-labels").addEventListener("change",event=>dynamics.setLayers({labels:event.target.checked}));
   by("chart-invert").addEventListener("click",()=>{
     const mode=by("chartMode").value;
     try {

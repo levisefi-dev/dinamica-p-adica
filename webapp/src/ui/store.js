@@ -7,6 +7,7 @@ export const DEFAULT_STATE=Object.freeze({
   mode:"dynamics",p:3,e:1,f_K:1,E:null,g:null,formula:"z^2+c",a:"1",b:"0",c:"1",
   level:1,precision:8,steps:14,start:"0",chartMode:"identity",center:"0",zoomPower:0,
   matrix:Object.freeze(["1","0","0","1"]),digitMode:"teichmuller",
+  projection:"stereo",colorScheme:"sectors",density:"high",
   parameter:"1",parameterLevel:3,domainKind:"closed",domainCenter:"0",domainM:0,domainOuter:-1,
   selection:null,hover:null,step:0,playing:false,
 });
@@ -54,6 +55,9 @@ function validate(source) {
   }
   state.digitMode=allowed(source.digitMode,["teichmuller","naive","balanced"],state.digitMode);
   if(state.digitMode==="balanced"&&(state.p===2||state.f_K!==1)) state.digitMode="teichmuller";
+  state.projection=allowed(source.projection,["stereo","holder"],state.projection);
+  state.colorScheme=allowed(source.colorScheme,["sectors","regions","rainbow_inf","classic"],state.colorScheme);
+  state.density=allowed(source.density,["medium","high","ultra"],state.density);
   state.parameterLevel=int(source.parameterLevel,1,LIMITS.parameterLevel,state.parameterLevel);
   if(typeof source.parameter==="string"&&/^[+-]?\d{1,128}$/.test(source.parameter)) state.parameter=source.parameter;
   state.domainKind=allowed(source.domainKind,["closed","open","annulus"],state.domainKind);

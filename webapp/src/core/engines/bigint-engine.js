@@ -3,6 +3,7 @@ import {PGL2,divmodPoly,polynomialGcd,trim} from "../algebra.js";
 import {parseRational} from "../latex-parser.js";
 import {Annulus,ClosedDisk,ElementSource,OpenDisk,classIndex,functionalGraph,image,orbit,parsePeriodicStart,
   quadraticCycle,transitionGraph} from "../dynamics.js";
+import {computeCertifiedFlow} from "../flow.js";
 import {MathEngine} from "./interface.js";
 
 export const LIMITS=Object.freeze({
@@ -100,7 +101,7 @@ function describe(f) {
 }
 
 function experiment(payload) {
-  const {field,expression,parameters,chart,start="0",startProjective=null,domain=null,digitMode="teichmuller"}=payload;
+  const {field,expression,parameters,chart,start="0",startProjective=null,domain=null,digitMode="teichmuller",flow=null}=payload;
   const level=integerIn(payload.level,1,8,"LEVEL_BUDGET_EXCEEDED");
   const precision=integerIn(payload.precision,1,LIMITS.precision,"PRECISION_BUDGET_EXCEEDED");
   const steps=integerIn(payload.steps,0,LIMITS.steps,"ORBIT_STEP_BUDGET_EXCEEDED");
@@ -141,8 +142,11 @@ function experiment(payload) {
       m:output?.m,inner:output?.inner?.toString(),outer:output?.outer?.toString(),
       poleValuations:result.poleValuations?.map(String)};
   }
+  const flowResult=flow?computeCertifiedFlow(view,{
+    steps,level,precision,digitMode,density:flow.density??"high",
+  }):null;
   return {field:{p:k.p,e:k.e,f_K:k.f_K,q:k.q},original:describe(f),view:describe(view),
-    graph,graphError,itinerary,domain:domainResult,gamma:[gamma.a,gamma.b,gamma.c,gamma.d].map(String)};
+    graph,graphError,itinerary,domain:domainResult,flow:flowResult,gamma:[gamma.a,gamma.b,gamma.c,gamma.d].map(String)};
 }
 
 export class BigIntEngine extends MathEngine {

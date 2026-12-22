@@ -7,6 +7,7 @@ import {BigIntEngine} from "../src/core/engines/bigint-engine.js";
 import {decodeExact,encodeExact,executeRequest,PROTOCOL_VERSION} from "../src/core/engines/interface.js";
 import {ProjectiveChart} from "../src/projections/chart.js";
 import {VisualModel} from "../src/projections/fractal-model.js";
+import {StereographicInversionModel} from "../src/projections/stereographic-inversion.js";
 import {DynamicsRenderer} from "../src/render/dynamics-renderer.js";
 import {cycleBackboneLayout,transitionLayout} from "../src/render/functional-graph-svg.js";
 import {uniformResidue} from "../src/render/mandelbrot-renderer.js";
@@ -326,6 +327,24 @@ export function registerContract(test,cases,presets) {
     let calls=0;
     const random={getRandomValues(bytes){bytes.fill(calls++?0:255);}};
     eq(uniformResidue(7n**12n,random),0n); eq(calls,2);
+  });
+  test("stereographic inversion model and certified multi-ball flow",()=>{
+    const stereo7=new StereographicInversionModel(7,{p:7,f_K:1});
+    const bg=stereo7.buildBackdrop({colorScheme:"sectors"});
+    check(bg.some(c=>c.layer==="center") && bg.some(c=>c.layer==="unit") && bg.some(c=>c.layer==="inf"));
+    const k7=new LocalField(7);
+    const p1=stereo7.embedPoint(asPoint(k7,1)), pm1=stereo7.embedPoint(asPoint(k7,-1));
+    check(Math.abs(p1.x+pm1.x)<1e-9 && Math.abs(p1.y+pm1.y)<1e-9);
+    const ext=stereo7.embedPoint(new ProjectivePoint(k7,1n,7n));
+    check(!ext.atInf && Math.hypot(ext.x,ext.y)>2.0 && ext.region==="inf");
+    const stereo2=new StereographicInversionModel(2,{p:2,f_K:1});
+    check(stereo2.buildBackdrop().some(c=>c.layer==="inf"));
+    const engine=new BigIntEngine();
+    const res7=engine.execute("experiment",{field:{p:7},expression:"(z^2+1)/(2*z)",level:1,precision:8,steps:6,flow:{density:"high"}});
+    check(res7.flow && res7.flow.nPts>=150 && res7.flow.steps===7);
+    check(res7.flow.regions.includes("center") && res7.flow.regions.includes("unit") && res7.flow.regions.includes("inf"));
+    const resExt=engine.execute("experiment",{field:{p:3,e:2,E:[-3,0,1]},expression:"p*z^3",level:1,precision:6,steps:4,flow:{density:"medium"}});
+    check(resExt.flow && resExt.flow.nPts>=15 && resExt.flow.steps===5);
   });
   test("dirty renderer schedules no frame in stable pause",()=>{
     const saved={};
