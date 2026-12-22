@@ -4,7 +4,7 @@
     <meta charset="UTF-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1.0" />
     <title>Laboratorio Interactivo · Dinámica p-ádica en P¹(Qₚ)</title>
-    <link rel="stylesheet" href="style.css" />
+    <link rel="stylesheet" href="style.css?v=2" />
   </head>
   <body>
     <div class="app-shell">
@@ -130,9 +130,9 @@
               <span class="mandel-badge" id="mandel-class-badge">—</span>
             </div>
             <select id="mandel-color-mode" aria-label="Modo de coloración Mandelbrot">
-              <option value="period" selected>Color por período k (mod p)</option>
-              <option value="period_p2">Cascada de períodos (mod p²)</option>
-              <option value="period_p3">Cascada de períodos (mod p³)</option>
+              <option value="period" selected>Por período del ciclo (mod p)</option>
+              <option value="period_p2">Por período del ciclo (mod p²)</option>
+              <option value="period_p3">Por período del ciclo (mod p³)</option>
               <option value="type">Por tipo de ciclo (atractor / indiferente)</option>
             </select>
             <div class="mandel-class-label" id="mandel-class-label">—</div>
@@ -301,11 +301,11 @@
       </aside>
     </div>
 
-    <script defer src="padic.js"></script>
-    <script defer src="parser.js"></script>
-    <script defer src="presets.js"></script>
-    <script defer src="mandelbrot.js"></script>
-    <script defer src="renderer.js"></script>
-    <script defer src="app.js"></script>
+    <script defer src="padic.js?v=2"></script>
+    <script defer src="parser.js?v=2"></script>
+    <script defer src="presets.js?v=2"></script>
+    <script defer src="mandelbrot.js?v=2"></script>
+    <script defer src="renderer.js?v=2"></script>
+    <script defer src="app.js?v=2"></script>
   </body>
 </html>

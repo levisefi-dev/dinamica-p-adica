@@ -311,7 +311,7 @@
       };
     }
 
-    // Subcaso 2b: μ > 0 => ciclo indiferente (λ ≢ 0 mod p), con cascada de períodos mod p² y p³
+    // Subcaso 2b: μ > 0 => ciclo indiferente (λ ≢ 0 mod p), con períodos exactos mod p² y p³
     const p2 = p * p;
     const p3 = p2 * p;
     const periodModP2 = exactCyclePeriodMod(Number(cBig % BigInt(p2)), p2);

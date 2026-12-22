@@ -387,7 +387,7 @@
       "<span>Período k: <b>" + (cls.period || "∞") + "</b></span>" +
       "<span>λ mod p: <b>" + multStr + "</b></span>" +
       "<span>" + cls.depthLabel + "</span>" +
-      "<span style='grid-column:span 2'>Cascada (p, p², p³): <b>" + cascadeStr + "</b></span>";
+      "<span style='grid-column:span 2'>Período (p, p², p³): <b>" + cascadeStr + "</b></span>";
 
     const orbitStrs = cls.critOrbit.slice(0, 6).map((pt, idx) => "z" + idx + "=" + geom.formatPadic(pt.X, pt.Y, 4));
     el.mandelCritText.textContent = orbitStrs.join("  →  ");

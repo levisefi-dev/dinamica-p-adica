@@ -371,6 +371,15 @@
         const dimFactor = focusIdx >= 0 && focusIdx !== i ? 0.42 : 1.0;
         const ball = balls[i];
 
+        // Anillo hueco si es suficientemente grande en pantalla (siempre activo)
+        if (sr >= 3.2 && sr <= 80) {
+          ctx.strokeStyle = rgbCss(ball.rgb, 0.70 * alpha * dimFactor);
+          ctx.lineWidth = 0.9;
+          ctx.beginPath();
+          ctx.arc(sx, sy, sr, 0, Math.PI * 2);
+          ctx.stroke();
+        }
+
         // Halo suave
         const coreR = Math.max(1.45, Math.min(4.2, (1.15 + Math.sqrt(Math.max(wr, 0)) * 3.9) * denseScale));
         ctx.fillStyle = rgbCss(ball.rgb, 0.24 * alpha * dimFactor);
