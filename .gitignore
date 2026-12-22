@@ -24,6 +24,9 @@ padic_lab_*.png
 padic_dynamics_custom_*.gif
 galeria_*/
 
+# Corridas locales del orquestador multiagentes
+orquestador/runs/
+
 # Opcional: descomenta las siguientes líneas si no deseas versionar imágenes ni GIFs generados
 # *.gif
 # *.png

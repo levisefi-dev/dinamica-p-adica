@@ -1,0 +1,52 @@
+{
+  "git_policy": {
+    "blocked_branches": ["main", "master"],
+    "preferred_branch": "luis-version"
+  },
+  "workflow": {
+    "max_math_rounds": 2,
+    "max_tech_rounds": 2,
+    "parallel_peers": true,
+    "require_zero_p0_blockers": true
+  },
+  "inputs": {
+    "technical_checklist": "tecnico/CHECKLIST_TECNICO.md",
+    "tools_analysis": "tecnico/ANALISIS_HERRAMIENTAS.md",
+    "readme_plan": "preparacion-readme/PLAN_README.md",
+    "readme_draft": "preparacion-readme/README_BORRADOR.md",
+    "math_docs": "docs/MATHEMATICS.md",
+    "math_foundations": "docs/FUNDAMENTOS_SISTEMA.md"
+  },
+  "extra_path_dirs": [
+    "~/.local/bin",
+    "/opt/homebrew/bin",
+    "/usr/local/bin"
+  ],
+  "agents": {
+    "gemini": {
+      "display_name": "Gemini",
+      "binary": "gemini",
+      "command": ["gemini", "-p"],
+      "prompt_mode": "stdin",
+      "timeout_seconds": 600,
+      "roles": ["math_peer", "math_auditor", "tech_auditor", "tripartite_auditor"]
+    },
+    "claude": {
+      "display_name": "Claude Code",
+      "binary": "claude",
+      "command": ["claude", "-p", "--output-format", "text"],
+      "prompt_mode": "stdin",
+      "timeout_seconds": 600,
+      "roles": ["math_peer", "math_auditor", "tripartite_auditor"]
+    },
+    "codex": {
+      "display_name": "Codex",
+      "binary": "codex",
+      "command": ["codex", "exec", "--sandbox", "workspace-write", "-"],
+      "readonly_command": ["codex", "exec", "--sandbox", "read-only", "-"],
+      "prompt_mode": "stdin",
+      "timeout_seconds": 900,
+      "roles": ["tech_implementer", "tripartite_auditor"]
+    }
+  }
+}
