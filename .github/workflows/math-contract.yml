@@ -8,7 +8,7 @@ permissions:
   contents: read
 jobs:
   python:
-    runs-on: ubuntu-latest
+    runs-on: ubuntu-24.04
     steps:
       - uses: actions/checkout@v5
       - uses: actions/setup-python@v6
@@ -16,7 +16,7 @@ jobs:
           python-version: '3.14'
       - run: python3 -m unittest discover -s tests -v
   pari-oracle:
-    runs-on: ubuntu-latest
+    runs-on: ubuntu-24.04
     steps:
       - uses: actions/checkout@v5
       - uses: actions/setup-python@v6
@@ -27,7 +27,7 @@ jobs:
       - run: python3 -c 'from cypari2 import Pari; Pari()'
       - run: python3 -m unittest tests.test_math_contract.OptionalOracles.test_pari_oracles_T1_T2_T4_T7_T12 -v
   web:
-    runs-on: ubuntu-latest
+    runs-on: ubuntu-24.04
     defaults:
       run:
         working-directory: webapp
