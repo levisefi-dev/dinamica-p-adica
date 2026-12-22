@@ -9,7 +9,6 @@
     getSchemeLegend,
     recolorBalls,
     generateBackdropCircles,
-    detectPoleSectors,
     sampleInitialBalls,
     computeOrbits,
     compileRational,
@@ -73,7 +72,6 @@
     speedSlider: document.getElementById("speed-slider"),
     speedVal: document.getElementById("speed-val"),
     toggleTrails: document.getElementById("toggle-trails"),
-    toggleRings: document.getElementById("toggle-rings"),
     toggleBackdrop: document.getElementById("toggle-backdrop"),
     toggleLabels: document.getElementById("toggle-labels"),
     colorSchemeSelect: document.getElementById("color-scheme-select"),
@@ -122,7 +120,6 @@
     nIters: 6,
     colorScheme: "sectors",
     density: "high",
-    poleKey: "",
     expr: PRESETS[0].expr,
     activePresetId: PRESETS[0].id,
     playing: true,
@@ -215,13 +212,11 @@
   // -------------------------------------------------------------------------
   function rebuildGeometry(p) {
     state.p = p;
-    state.poleKey = "";
     state.geom = new PadicGeometry(p);
     state.backdrop = generateBackdropCircles(state.geom, undefined, state.colorScheme);
     state.balls = sampleInitialBalls(state.geom, {
       density: state.density,
       colorScheme: state.colorScheme,
-      poleSectors: [],
     });
     renderer.setColorScheme(state.colorScheme);
     renderer.setData(state.geom, state.backdrop, state.balls, null);
@@ -408,16 +403,6 @@
     if (!cls) return;
 
     const t0 = performance.now();
-    // Asegurar que no queden bolas extra de discos polo del modo dinámica
-    if (state.poleKey !== "") {
-      state.balls = sampleInitialBalls(geom, {
-        density: state.density,
-        colorScheme: state.colorScheme,
-        poleSectors: [],
-      });
-      state.poleKey = "";
-      renderer.setData(geom, state.backdrop, state.balls, null);
-    }
     const evalQuad = makeQuadEvaluator(state.mandelCX, state.mandelCY);
     const orbits = computeOrbits(state.balls, geom, evalQuad, state.nIters);
     state.orbits = orbits;
@@ -499,23 +484,17 @@
 
   function applyDensity(density) {
     state.density = density;
-    state.poleKey = "__refresh__";
     const btns = el.densityGroup.querySelectorAll(".seg-btn");
     for (let i = 0; i < btns.length; i++) {
       btns[i].classList.toggle("active", btns[i].dataset.density === density);
     }
-    if (state.mode === "mandelbrot") {
-      state.balls = sampleInitialBalls(state.geom, {
-        density: state.density,
-        colorScheme: state.colorScheme,
-        poleSectors: [],
-      });
-      state.poleKey = "";
-      renderer.setData(state.geom, state.backdrop, state.balls, null);
-      recomputeMandelDynamics(false);
-    } else {
-      recomputeDynamics(false);
-    }
+    state.balls = sampleInitialBalls(state.geom, {
+      density: state.density,
+      colorScheme: state.colorScheme,
+    });
+    renderer.setData(state.geom, state.backdrop, state.balls, null);
+    if (state.mode === "mandelbrot") recomputeMandelDynamics(false);
+    else recomputeDynamics(false);
   }
 
   function highlightUsedParams(usedSet) {
@@ -555,19 +534,6 @@
     el.exprStatus.textContent = "grado " + compiled.degree;
     el.exprError.classList.add("hidden");
     highlightUsedParams(compiled.usedParams);
-
-    // Refinar automáticamente los discos pequeños de Zₚ que mapean hacia |z|ₚ > 1
-    const poleSectors = detectPoleSectors(state.geom, compiled.evalHomog);
-    const nextPoleKey = poleSectors.join(",");
-    if (nextPoleKey !== state.poleKey) {
-      state.poleKey = nextPoleKey;
-      state.balls = sampleInitialBalls(state.geom, {
-        density: state.density,
-        colorScheme: state.colorScheme,
-        poleSectors,
-      });
-      renderer.setData(state.geom, state.backdrop, state.balls, null);
-    }
 
     const orbits = computeOrbits(state.balls, state.geom, compiled.evalHomog, state.nIters);
     state.compiled = compiled;
@@ -797,13 +763,11 @@
   function syncLayers() {
     renderer.setLayers({
       trails: el.toggleTrails.checked,
-      rings: el.toggleRings.checked,
       backdrop: el.toggleBackdrop.checked,
       labels: el.toggleLabels.checked,
     });
   }
   el.toggleTrails.addEventListener("change", syncLayers);
-  el.toggleRings.addEventListener("change", syncLayers);
   el.toggleBackdrop.addEventListener("change", syncLayers);
   el.toggleLabels.addEventListener("change", syncLayers);
 

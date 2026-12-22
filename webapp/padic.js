@@ -716,38 +716,10 @@
     };
   }
 
-  function detectPoleSectors(geom, evalHomog) {
-    const poles = [];
-    const pBig = geom.pBig;
-    const mod = geom.mod;
-    const prec = geom.prec;
-
-    // 1. Centro (0 -> sector -1)
-    const [cx, cy] = evalHomog(0n, 1n);
-    const [cnx, cny] = normalizeHomogeneous(cx, cy, pBig, mod, prec);
-    if (geom.classifyRegion(cnx, cny) === "inf") {
-      poles.push(-1);
-    }
-
-    // 2. Unidades (residueOrder[k] -> sector k)
-    for (let k = 0; k < geom.residueOrder.length; k++) {
-      const d = BigInt(geom.residueOrder[k]);
-      const [ux, uy] = normalizeHomogeneous(d, 1n, pBig, mod, prec);
-      const [rx, ry] = evalHomog(ux, uy);
-      const [rnx, rny] = normalizeHomogeneous(rx, ry, pBig, mod, prec);
-      if (geom.classifyRegion(rnx, rny) === "inf") {
-        poles.push(k);
-      }
-    }
-
-    return poles;
-  }
-
   function sampleInitialBalls(geom, opts) {
     let density = "high";
     let colorScheme = "sectors";
     let baseDepth = geom.defaultSampleDepth;
-    let poleSectors = [];
     if (typeof opts === "number") {
       baseDepth = opts;
       density = "medium";
@@ -755,54 +727,27 @@
       if (opts.density) density = opts.density;
       if (opts.colorScheme) colorScheme = opts.colorScheme;
       if (opts.sampleDepth !== undefined) baseDepth = opts.sampleDepth;
-      if (Array.isArray(opts.poleSectors)) poleSectors = opts.poleSectors;
     }
+
+    const infDepth =
+      density === "medium"
+        ? baseDepth
+        : density === "ultra"
+        ? geom.p === 3
+          ? baseDepth + 2
+          : baseDepth + 1
+        : baseDepth + 1;
+    const includeShell2 = density === "ultra";
 
     const p = geom.p;
     const pBig = geom.pBig;
-
-    let zpDepth = baseDepth;
-    let infDepth = baseDepth + 1;
-    let poleBudget = 0;
-    let includeShell2 = false;
-
-    if (density === "high") {
-      zpDepth = baseDepth + 1;
-      infDepth = baseDepth + 1;
-      poleBudget = 7500;
-    } else if (density === "ultra") {
-      zpDepth = p === 3 ? baseDepth + 2 : baseDepth + 1;
-      infDepth = p === 3 ? baseDepth + 2 : baseDepth + 1;
-      poleBudget = 11500;
-      includeShell2 = true;
-    }
-
-    const diskCodes = enumerateDiskCodes(geom, zpDepth);
-    const infCodes = infDepth === zpDepth ? diskCodes : enumerateDiskCodes(geom, infDepth);
-    const shell2Codes = includeShell2 ? enumerateDiskCodes(geom, Math.max(1, baseDepth - 1)) : [];
-
-    // Calcular cuántas bolas base tendremos y asignar +1 nivel extra a los discos polo dentro del presupuesto
-    const baseTotal = p * diskCodes.length + (p - 1) * infCodes.length + (p - 1) * shell2Codes.length;
-    const extraPerPole = (p - 1) * diskCodes.length;
-    const refinedPoles = new Set();
-    let runningTotal = baseTotal;
-
-    if (poleBudget > 0 && poleSectors.length > 0) {
-      for (let i = 0; i < poleSectors.length; i++) {
-        if (runningTotal + extraPerPole <= poleBudget) {
-          refinedPoles.add(poleSectors[i]);
-          runningTotal += extraPerPole;
-        }
-      }
-    }
-
-    const poleCodes = refinedPoles.size > 0 ? enumerateDiskCodes(geom, zpDepth + 1) : null;
+    const diskCodes = enumerateDiskCodes(geom, baseDepth);
+    const infCodes = infDepth === baseDepth ? diskCodes : enumerateDiskCodes(geom, infDepth);
     const balls = [];
 
     // 1. Centro: p Z_p (|z|_p < 1)
-    const cCodes = refinedPoles.has(-1) ? poleCodes : diskCodes;
-    for (let i = 0; i < cCodes.length; i++) {
-      const c = cCodes[i];
+    for (let i = 0; i < diskCodes.length; i++) {
+      const c = diskCodes[i];
       const u = digitsToBigInt(c.digits, pBig, 1);
       const [X, Y] = normalizeHomogeneous(u, 1n, pBig, geom.mod, geom.prec);
       balls.push(makeBall(X, Y, "center", -1, c.v, geom, colorScheme));
@@ -812,9 +757,8 @@
     for (let k = 0; k < p - 1; k++) {
       const d0 = geom.residueOrder[k];
       const d0Big = BigInt(d0);
-      const uCodes = refinedPoles.has(k) ? poleCodes : diskCodes;
-      for (let i = 0; i < uCodes.length; i++) {
-        const c = uCodes[i];
+      for (let i = 0; i < diskCodes.length; i++) {
+        const c = diskCodes[i];
         const u = d0Big + digitsToBigInt(c.digits, pBig, 1);
         const [X, Y] = normalizeHomogeneous(u, 1n, pBig, geom.mod, geom.prec);
         balls.push(makeBall(X, Y, "unit", k, c.v, geom, colorScheme));
@@ -836,6 +780,7 @@
     // 4. Opcional (densidad Máx): capa externa v_p(w) = 2 para detalle adicional al alejar/acercar ∞
     if (includeShell2) {
       const p2 = pBig * pBig;
+      const shell2Codes = enumerateDiskCodes(geom, Math.max(1, baseDepth - 1));
       for (let k = 0; k < p - 1; k++) {
         const a2 = geom.residueOrder[k];
         const a2Term = BigInt(a2) * p2;
@@ -916,7 +861,6 @@
     recolorBalls,
     PadicGeometry,
     generateBackdropCircles,
-    detectPoleSectors,
     sampleInitialBalls,
     computeOrbits,
     rgbCss,
