@@ -849,22 +849,20 @@
       const st = state.wasmEulerStats;
       const den = Math.max(1, st.totalPts);
       const pAcc = Math.round((100 * st.accumPts) / den);
-      const pDrn = Math.round((100 * st.drainPts) / den);
       el.hudIter.textContent = "Cuencas (" + state.eulerIters + " it.)";
       el.hudIterSub.textContent =
         nPts.toLocaleString("es-MX") +
-        " pts · Acum " + pAcc + "% · Dren " + pDrn + "% · Atr. " + st.distinctAttrBasins +
-        " · " + state.computeMs.toFixed(0) + " ms · mod p" + toSup(prec);
+        " pts · Acum " + pAcc + "% · Atr " + st.distinctAttrBasins +
+        " · " + state.computeMs.toFixed(0) + " ms";
     } else if (state.useWasm && state.viewMode === 2 && state.wasmEulerStats) {
       const st = state.wasmEulerStats;
       const den = Math.max(1, st.totalPts);
       const pEsc = ((100 * st.escapedPts) / den).toFixed(1);
-      const pBnd = ((100 * st.boundedPts) / den).toFixed(1);
       el.hudIter.textContent = "Escape (" + state.eulerIters + " it.)";
       el.hudIterSub.textContent =
         nPts.toLocaleString("es-MX") +
-        " pts · Esc " + pEsc + "% · Julia " + pBnd + "% · max τ=" + st.maxEscapeStep +
-        " · " + state.computeMs.toFixed(0) + " ms · mod p" + toSup(prec);
+        " pts · Esc " + pEsc + "% · max τ=" + st.maxEscapeStep +
+        " · " + state.computeMs.toFixed(0) + " ms";
     } else {
       el.hudIter.textContent = "n = " + state.t.toFixed(2);
       el.hudIterSub.textContent =
@@ -1028,26 +1026,14 @@
   });
 
   el.itersSlider.addEventListener("input", () => {
-    const v = Number(el.itersSlider.value);
-    el.itersVal.textContent = String(v);
-    if (state.viewMode === 0) {
-      state.nIters = v;
-      if (state.mode === "mandelbrot") recomputeMandelDynamics(false);
-      else recomputeDynamics(false);
-    } else {
-      state.eulerIters = v;
-      if (state.density !== "ultra") {
-        if (state.mode === "mandelbrot") recomputeMandelDynamics(false);
-        else recomputeDynamics(false);
-      }
-    }
+    el.itersVal.textContent = String(el.itersSlider.value);
   });
   el.itersSlider.addEventListener("change", () => {
-    if (state.viewMode !== 0 && state.density === "ultra") {
-      state.eulerIters = Number(el.itersSlider.value);
-      if (state.mode === "mandelbrot") recomputeMandelDynamics(false);
-      else recomputeDynamics(false);
-    }
+    const v = Number(el.itersSlider.value);
+    if (state.viewMode === 0) state.nIters = v;
+    else state.eulerIters = v;
+    if (state.mode === "mandelbrot") recomputeMandelDynamics(false);
+    else recomputeDynamics(false);
   });
 
   el.presetSelect.addEventListener("change", () => applyPreset(el.presetSelect.value));
