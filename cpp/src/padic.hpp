@@ -489,6 +489,7 @@ struct BallInitData {
     std::vector<uint8_t> region0;
     std::vector<int8_t> sector_idx;
     std::vector<float> color_v;
+    std::vector<uint8_t> lod_level;
     std::size_t size() const noexcept { return x.size(); }
 };
 
@@ -528,20 +529,48 @@ inline int sample_depth_for(int p, DensityTier tier) noexcept {
     return 3;                   // p=13 -> 54,925
 }
 
-inline BallInitData sample_initial_balls_parallel(
+inline BallInitData sample_initial_balls_depth(
     const PadicGeometry& geom,
-    DensityTier tier,
+    int depth,
     ColorScheme scheme,
     ThreadPool& pool
 ) {
     const int p = geom.p;
-    const int depth = sample_depth_for(p, tier);
-    std::size_t per_disk = 1;
-    for (int i = 0; i < depth; ++i) per_disk *= static_cast<std::size_t>(p);
+    const int d1 = std::max(1, depth);
+    const int d2 = std::max(1, depth - 1);
+    const int d3 = std::max(1, depth - 2);
+    auto pow_sz = [&](int e) {
+        std::size_t r = 1;
+        for (int i = 0; i < e; ++i) r *= static_cast<std::size_t>(p);
+        return r;
+    };
+    const std::size_t per_d1 = pow_sz(d1);
+    const std::size_t per_d2 = pow_sz(d2);
+    const std::size_t per_d3 = pow_sz(d3);
 
-    // p discos en Z_p (centro + p-1 unidades) + (p-1) lóbulos en ∞
-    const std::size_t total_disks = static_cast<std::size_t>(2 * p - 1);
-    const std::size_t total = total_disks * per_disk;
+    // Discos: p en Z_p (centro + unidades) + (p-1) en capa 1, 2 y 3 del bosque inf
+    const std::size_t n_zp = static_cast<std::size_t>(p);
+    const std::size_t n_inf = static_cast<std::size_t>(p - 1);
+    const std::size_t total_disks = n_zp + 3 * n_inf;
+
+    std::vector<std::size_t> offsets(total_disks, 0);
+    std::vector<std::size_t> counts(total_disks, 0);
+    std::vector<int> depths(total_disks, d1);
+    std::size_t total = 0;
+    for (std::size_t disk = 0; disk < total_disks; ++disk) {
+        offsets[disk] = total;
+        if (disk < n_zp + n_inf) {
+            counts[disk] = per_d1;
+            depths[disk] = d1;
+        } else if (disk < n_zp + 2 * n_inf) {
+            counts[disk] = per_d2;
+            depths[disk] = d2;
+        } else {
+            counts[disk] = per_d3;
+            depths[disk] = d3;
+        }
+        total += counts[disk];
+    }
 
     BallInitData out;
     out.x.resize(total);
@@ -555,9 +584,9 @@ inline BallInitData sample_initial_balls_parallel(
     out.region0.resize(total);
     out.sector_idx.resize(total);
     out.color_v.resize(total);
+    out.lod_level.resize(total);
 
     pool.parallel_for_range(total_disks, [&](std::size_t d_begin, std::size_t d_end) {
-        const u64 p_u64 = geom.p_u64;
         const u64 mod = geom.mod;
         for (std::size_t disk = d_begin; disk < d_end; ++disk) {
             int region = 0;
@@ -569,29 +598,36 @@ inline BallInitData sample_initial_balls_parallel(
                 sector = -1;
                 base_val = 0;
                 start_pow = 1;
-            } else if (disk < static_cast<std::size_t>(p)) {
+            } else if (disk < n_zp) {
                 region = 1;
                 sector = static_cast<int>(disk - 1);
                 base_val = norm_mod_i128(geom.residue_order[sector], mod);
                 start_pow = 1;
             } else {
                 region = 2;
-                sector = static_cast<int>(disk - static_cast<std::size_t>(p));
-                base_val = norm_mod_i128(static_cast<i128>(geom.residue_order[sector]) * static_cast<i128>(p_u64), mod);
-                start_pow = 2;
+                const std::size_t rel = disk - n_zp;
+                const int inf_layer = static_cast<int>(rel / n_inf) + 1; // 1, 2 o 3
+                sector = static_cast<int>(rel % n_inf);
+                start_pow = inf_layer + 1;
+                const u64 p_layer = geom.pow_p[std::min(inf_layer, geom.prec)];
+                base_val = mul_mod(norm_mod_i128(geom.residue_order[sector], mod), p_layer, mod);
             }
 
-            const std::size_t offset = disk * per_disk;
+            const std::size_t offset = offsets[disk];
+            const std::size_t per_disk = counts[disk];
+            const int d_lim = depths[disk];
             for (std::size_t i = 0; i < per_disk; ++i) {
                 std::size_t tmp = i;
                 u64 val = base_val;
                 float v_a = 0.0f;
                 float v_b = 1.0f;
-                for (int lv = 0; lv < depth; ++lv) {
+                uint8_t lod = 0;
+                for (int lv = 0; lv < d_lim; ++lv) {
                     const int branch = static_cast<int>(tmp % static_cast<std::size_t>(p));
                     tmp /= static_cast<std::size_t>(p);
+                    if (branch != 0) lod = static_cast<uint8_t>(lv + 1);
                     const int d = geom.digits_all[branch];
-                    if (d != 0) {
+                    if (d != 0 && start_pow + lv <= geom.prec) {
                         const u64 step_p = geom.pow_p[start_pow + lv];
                         val = d > 0 ? add_mod(val, mul_mod(static_cast<u64>(d), step_p, mod), mod)
                                     : sub_mod(val, mul_mod(static_cast<u64>(-d), step_p, mod), mod);
@@ -625,11 +661,21 @@ inline BallInitData sample_initial_balls_parallel(
                 out.region0[idx] = static_cast<uint8_t>(region);
                 out.sector_idx[idx] = static_cast<int8_t>(sector);
                 out.color_v[idx] = v_col;
+                out.lod_level[idx] = lod;
             }
         }
     });
 
     return out;
+}
+
+inline BallInitData sample_initial_balls_parallel(
+    const PadicGeometry& geom,
+    DensityTier tier,
+    ColorScheme scheme,
+    ThreadPool& pool
+) {
+    return sample_initial_balls_depth(geom, sample_depth_for(geom.p, tier), scheme, pool);
 }
 
 inline void recolor_balls_parallel(BallInitData& balls, const PadicGeometry& geom, ColorScheme scheme, ThreadPool& pool) {

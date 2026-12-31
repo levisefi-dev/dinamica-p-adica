@@ -121,7 +121,7 @@ struct Camera2D {
         if (mode == "zp") {
             zoom = limit / (1.0 + r0 + 0.48);
         } else {
-            zoom = 1.0;
+            zoom = 0.68;
         }
     }
 
@@ -290,6 +290,9 @@ public:
             float flags = 0.0f;
             if (orbits.at_inf[off0 + i]) flags += 1.0f;
             if (orbits.at_inf[off1 + i]) flags += 2.0f;
+            if (i < balls.lod_level.size()) {
+                flags += 8.0f * static_cast<float>(std::min<uint8_t>(15, balls.lod_level[i]));
+            }
             staging_[i] = {
                 orbits.pos_re[off0 + i], orbits.pos_im[off0 + i],
                 orbits.pos_re[off1 + i], orbits.pos_im[off1 + i],
@@ -318,6 +321,9 @@ public:
             float flags = 0.0f;
             if (balls.at_inf0[i]) flags += 3.0f;
             if (euler.is_hot[i]) flags += 4.0f;
+            if (i < balls.lod_level.size()) {
+                flags += 8.0f * static_cast<float>(std::min<uint8_t>(15, balls.lod_level[i]));
+            }
             staging_[i] = {
                 balls.re0[i], balls.im0[i],
                 static_cast<float>(euler.ret_depth[i]), static_cast<float>(euler.role[i]),
@@ -388,7 +394,7 @@ public:
                 const float m_alpha = additive_glow ? (0.60f + 0.30f * m_zoom_boost) : (0.88f + 0.12f * m_zoom_boost);
                 const float m_bright = 1.0f + 0.25f * m_zoom_boost;
                 draw_particles(mandel_vao_, mandel_count_, mandel_cam, m_ppu, left_w, total_h,
-                               0.0f, pt_sz, m_alpha, 0, 1.0f, m_bright);
+                               0.0f, pt_sz, m_alpha, 0, 1.0f, m_bright, 0.0f, static_cast<float>(scale));
             }
             if (selected_c && !selected_c->at_inf) {
                 draw_crosshair(selected_c->re, selected_c->im, mandel_cam, m_ppu, left_w, total_h);
@@ -424,6 +430,7 @@ private:
     GLuint part_prog_ = 0;
     GLint u_part_u_ = -1, u_part_cam_ = -1, u_part_ppu_ = -1, u_part_vp_ = -1, u_part_size_ = -1, u_part_alpha_ = -1;
     GLint u_part_euler_ = -1, u_part_zoom_depth_ = -1, u_part_bright_ = -1;
+    GLint u_part_r0_ = -1, u_part_scale_ = -1;
 
     GLuint line_prog_ = 0;
     GLint u_line_cam_ = -1, u_line_ppu_ = -1, u_line_vp_ = -1, u_line_alpha_ = -1;
@@ -472,7 +479,8 @@ private:
                                                  : ((dyn_count_ > 400000) ? 0.74f : 0.88f);
                 const float hi_a = additive_glow ? 0.78f : 1.00f;
                 const float base_alpha = lo_a + (hi_a - lo_a) * zoom_boost;
-                draw_particles(dyn_vao_, dyn_count_, dyn_cam, d_ppu, vw, vh, 0.0f, base_sz, base_alpha, 1, zoom_depth, bright_boost);
+                draw_particles(dyn_vao_, dyn_count_, dyn_cam, d_ppu, vw, vh, 0.0f, base_sz, base_alpha, 1, zoom_depth, bright_boost,
+                               static_cast<float>(r0), static_cast<float>(scale));
             } else {
                 const float lo_a = additive_glow ? ((dyn_count_ > 400000) ? 0.20f : 0.34f)
                                                  : ((dyn_count_ > 400000) ? 0.65f : 0.85f);
@@ -484,10 +492,12 @@ private:
                     for (int g = ghosts; g >= 1; --g) {
                         const float ug = std::max(0.0f, u_eased - static_cast<float>(g) * 0.036f);
                         const float fade = (1.0f - static_cast<float>(g) / static_cast<float>(ghosts + 1)) * 0.38f;
-                        draw_particles(dyn_vao_, dyn_count_, dyn_cam, d_ppu, vw, vh, ug, base_sz * 0.85f, base_alpha * fade, 0, zoom_depth, bright_boost);
+                        draw_particles(dyn_vao_, dyn_count_, dyn_cam, d_ppu, vw, vh, ug, base_sz * 0.85f, base_alpha * fade, 0, zoom_depth, bright_boost,
+                                       static_cast<float>(r0), static_cast<float>(scale));
                     }
                 }
-                draw_particles(dyn_vao_, dyn_count_, dyn_cam, d_ppu, vw, vh, u_eased, base_sz, base_alpha, 0, zoom_depth, bright_boost);
+                draw_particles(dyn_vao_, dyn_count_, dyn_cam, d_ppu, vw, vh, u_eased, base_sz, base_alpha, 0, zoom_depth, bright_boost,
+                               static_cast<float>(r0), static_cast<float>(scale));
             }
         }
 
@@ -498,7 +508,8 @@ private:
     }
 
     void draw_particles(GLuint vao, GLsizei count, const Camera2D& cam, double ppu, int vw, int vh,
-                        float u, float point_sz, float alpha_scale, int euler_flag, float zoom_depth, float bright_boost) {
+                        float u, float point_sz, float alpha_scale, int euler_flag, float zoom_depth, float bright_boost,
+                        float r0_lod, float scale_lod) {
         gl_.glUseProgram(part_prog_);
         gl_.glUniform1f(u_part_u_, u);
         gl_.glUniform2f(u_part_cam_, static_cast<float>(cam.cx), static_cast<float>(cam.cy));
@@ -509,6 +520,8 @@ private:
         gl_.glUniform1i(u_part_euler_, euler_flag);
         gl_.glUniform1f(u_part_zoom_depth_, zoom_depth);
         gl_.glUniform1f(u_part_bright_, bright_boost);
+        gl_.glUniform1f(u_part_r0_, r0_lod);
+        gl_.glUniform1f(u_part_scale_, scale_lod);
         gl_.glBindVertexArray(vao);
         glDrawArrays(GL_POINTS, 0, count);
     }
@@ -662,6 +675,8 @@ uniform float uAlphaScale;
 uniform int uEulerMode;
 uniform float uZoomDepth;
 uniform float uBrightBoost;
+uniform float uR0;
+uniform float uScale;
 
 out vec3 vCol;
 out float vAlpha;
@@ -670,7 +685,8 @@ void main() {
     float f = floor(aFlags + 0.5);
     float inf0 = mod(f, 2.0);
     float inf1 = mod(floor(f * 0.5), 2.0);
-    float hot  = step(4.0, f);
+    float hot  = mod(floor(f * 0.25), 2.0);
+    float lod  = mod(floor(f * 0.125), 16.0);
 
     float alpha = 1.0;
     if (inf0 > 0.5 && inf1 > 0.5) alpha = 0.0;
@@ -731,6 +747,20 @@ void main() {
             }
         }
         col = min(vec3(1.0), aCol * uBrightBoost);
+    }
+
+    if (uR0 > 0.0001 && lod > 0.5) {
+        float radScale = (length(p) > 2.2) ? (length(p) * 0.45) : uR0;
+        float pxSpacing = radScale * pow(uScale, lod) * uPpu;
+        float cullMin = (hot > 0.5) ? 0.25 : 0.55;
+        if (pxSpacing < cullMin) {
+            gl_Position = vec4(2.0, 2.0, 2.0, 1.0);
+            gl_PointSize = 0.0;
+            vCol = vec3(0.0);
+            vAlpha = 0.0;
+            return;
+        }
+        alphaMul *= smoothstep(cullMin, cullMin + 0.80, pxSpacing);
     }
 
     vec2 screen = (p - uCam) * uPpu;
@@ -815,6 +845,8 @@ void main() {
         u_part_euler_ = gl_.glGetUniformLocation(part_prog_, "uEulerMode");
         u_part_zoom_depth_ = gl_.glGetUniformLocation(part_prog_, "uZoomDepth");
         u_part_bright_ = gl_.glGetUniformLocation(part_prog_, "uBrightBoost");
+        u_part_r0_ = gl_.glGetUniformLocation(part_prog_, "uR0");
+        u_part_scale_ = gl_.glGetUniformLocation(part_prog_, "uScale");
 
         const GLuint lvs = compile_shader(GL_VERTEX_SHADER, line_vs);
         const GLuint lfs = compile_shader(GL_FRAGMENT_SHADER, line_fs);

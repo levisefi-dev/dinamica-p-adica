@@ -64,100 +64,7 @@ static int web_sample_depth(int p, int web_density) noexcept {
 }
 
 static BallInitData sample_web_balls(const PadicGeometry& geom, int web_density, ColorScheme scheme) {
-    if (web_density == 1) {
-        return sample_initial_balls_parallel(geom, DensityTier::Fast, scheme, g_st.pool);
-    }
-    if (web_density >= 2) {
-        return sample_initial_balls_parallel(geom, DensityTier::High, scheme, g_st.pool);
-    }
-
-    const int p = geom.p;
-    const int depth = web_sample_depth(p, web_density);
-    std::size_t per_disk = 1;
-    for (int i = 0; i < depth; ++i) per_disk *= static_cast<std::size_t>(p);
-
-    const std::size_t total_disks = static_cast<std::size_t>(2 * p - 1);
-    const std::size_t total = total_disks * per_disk;
-
-    BallInitData out;
-    out.x.resize(total);
-    out.y.resize(total);
-    out.re0.resize(total);
-    out.im0.resize(total);
-    out.at_inf0.resize(total);
-    out.r.resize(total);
-    out.g.resize(total);
-    out.b.resize(total);
-    out.region0.resize(total);
-    out.sector_idx.resize(total);
-    out.color_v.resize(total);
-
-    const u64 p_u64 = geom.p_u64;
-    const u64 mod = geom.mod;
-
-    for (std::size_t disk = 0; disk < total_disks; ++disk) {
-        int region = 0;
-        int sector = -1;
-        u64 base_val = 0;
-        int start_pow = 1;
-        if (disk == 0) {
-            region = 0; sector = -1; base_val = 0; start_pow = 1;
-        } else if (disk < static_cast<std::size_t>(p)) {
-            region = 1; sector = static_cast<int>(disk - 1);
-            base_val = norm_mod_i128(geom.residue_order[sector], mod);
-            start_pow = 1;
-        } else {
-            region = 2; sector = static_cast<int>(disk - static_cast<std::size_t>(p));
-            base_val = norm_mod_i128(static_cast<i128>(geom.residue_order[sector]) * static_cast<i128>(p_u64), mod);
-            start_pow = 2;
-        }
-
-        const std::size_t offset = disk * per_disk;
-        for (std::size_t i = 0; i < per_disk; ++i) {
-            std::size_t tmp = i;
-            u64 val = base_val;
-            float v_a = 0.0f, v_b = 1.0f;
-            for (int lv = 0; lv < depth; ++lv) {
-                const int branch = static_cast<int>(tmp % static_cast<std::size_t>(p));
-                tmp /= static_cast<std::size_t>(p);
-                const int d = geom.digits_all[branch];
-                if (d != 0) {
-                    const u64 step_p = geom.pow_p[start_pow + lv];
-                    val = d > 0 ? add_mod(val, mul_mod(static_cast<u64>(d), step_p, mod), mod)
-                                : sub_mod(val, mul_mod(static_cast<u64>(-d), step_p, mod), mod);
-                }
-                const float mid = 0.5f * (v_a + v_b);
-                if (branch == 0) {
-                    v_b = mid;
-                } else {
-                    const float sub_step = (v_b - mid) / static_cast<float>(p - 1);
-                    v_a = mid + static_cast<float>(branch - 1) * sub_step;
-                    v_b = v_a + sub_step;
-                }
-            }
-            const float v_col = 0.5f * (v_a + v_b);
-            const Rgb c = color_for_ball(scheme, region, sector, p, v_col);
-            const std::size_t idx = offset + i;
-            if (region == 2) {
-                out.x[idx] = 1;
-                out.y[idx] = val;
-            } else {
-                out.x[idx] = val;
-                out.y[idx] = 1;
-            }
-            const EmbedResult e0 = geom.embed_point(out.x[idx], out.y[idx]);
-            out.re0[idx] = e0.re;
-            out.im0[idx] = e0.im;
-            out.at_inf0[idx] = e0.at_inf;
-            out.r[idx] = c.r;
-            out.g[idx] = c.g;
-            out.b[idx] = c.b;
-            out.region0[idx] = static_cast<uint8_t>(region);
-            out.sector_idx[idx] = static_cast<int8_t>(sector);
-            out.color_v[idx] = v_col;
-        }
-    }
-    return out;
+    return sample_initial_balls_depth(geom, web_sample_depth(geom.p, web_density), scheme, g_st.pool);
 }
 
 static void rebuild_backdrop_buf() {
@@ -199,6 +106,7 @@ static void pack_euler_particles() {
         float flags = 0.0f;
         if (g_st.balls.at_inf0[i]) flags += 3.0f;
         if (g_st.euler.is_hot[i]) flags += 4.0f;
+        flags += 8.0f * static_cast<float>(std::min<uint8_t>(15, g_st.balls.lod_level[i]));
         const std::size_t o = i * 8;
         g_st.particle_buf[o + 0] = g_st.balls.re0[i];
         g_st.particle_buf[o + 1] = g_st.balls.im0[i];
@@ -458,6 +366,7 @@ QP_EXPORT const float* qp_pack_lagrangian_step(int step_k) {
         float flags = 0.0f;
         if (g_st.orbits.at_inf[off0 + i]) flags += 1.0f;
         if (g_st.orbits.at_inf[off1 + i]) flags += 2.0f;
+        flags += 8.0f * static_cast<float>(std::min<uint8_t>(15, g_st.balls.lod_level[i]));
         const std::size_t o = i * 8;
         g_st.particle_buf[o + 0] = g_st.orbits.pos_re[off0 + i];
         g_st.particle_buf[o + 1] = g_st.orbits.pos_im[off0 + i];

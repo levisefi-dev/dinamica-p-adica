@@ -34,6 +34,8 @@ uniform float uAlphaScale;
 uniform int uEulerMode;
 uniform float uZoomDepth;
 uniform float uBrightBoost;
+uniform float uR0;
+uniform float uScale;
 
 varying vec3 vCol;
 varying float vAlpha;
@@ -42,7 +44,8 @@ void main() {
     float f = floor(aFlags + 0.5);
     float inf0 = mod(f, 2.0);
     float inf1 = mod(floor(f * 0.5), 2.0);
-    float hot  = step(4.0, f);
+    float hot  = mod(floor(f * 0.25), 2.0);
+    float lod  = mod(floor(f * 0.125), 16.0);
 
     float alpha = 1.0;
     if (inf0 > 0.5 && inf1 > 0.5) alpha = 0.0;
@@ -103,6 +106,20 @@ void main() {
             }
         }
         col = min(vec3(1.0), aCol * uBrightBoost);
+    }
+
+    if (uR0 > 0.0001 && lod > 0.5) {
+        float radScale = (length(p) > 2.2) ? (length(p) * 0.45) : uR0;
+        float pxSpacing = radScale * pow(uScale, lod) * uPpu;
+        float cullMin = (hot > 0.5) ? 0.25 : 0.55;
+        if (pxSpacing < cullMin) {
+            gl_Position = vec4(2.0, 2.0, 2.0, 1.0);
+            gl_PointSize = 0.0;
+            vCol = vec3(0.0);
+            vAlpha = 0.0;
+            return;
+        }
+        alphaMul *= smoothstep(cullMin, cullMin + 0.80, pxSpacing);
     }
 
     vec2 screen = (p - uCam) * uPpu;
@@ -250,6 +267,8 @@ void main() {
         uEulerMode: gl.getUniformLocation(this.partProg, "uEulerMode"),
         uZoomDepth: gl.getUniformLocation(this.partProg, "uZoomDepth"),
         uBrightBoost: gl.getUniformLocation(this.partProg, "uBrightBoost"),
+        uR0: gl.getUniformLocation(this.partProg, "uR0"),
+        uScale: gl.getUniformLocation(this.partProg, "uScale"),
       };
 
       this.lineProg = createProgram(gl, LINE_VS, LINE_FS, ["aPos", "aCol"]);
@@ -363,7 +382,7 @@ void main() {
       if (mode === "zp") {
         this.cam.zoom = this.geomInfo.limit / (1.0 + this.geomInfo.r0 + 0.48);
       } else {
-        this.cam.zoom = 1.0;
+        this.cam.zoom = 0.68;
       }
     }
 
@@ -440,6 +459,8 @@ void main() {
       gl.uniform1i(this.uPart.uEulerMode, eulerFlag);
       gl.uniform1f(this.uPart.uZoomDepth, zoomDepth);
       gl.uniform1f(this.uPart.uBrightBoost, brightBoost);
+      gl.uniform1f(this.uPart.uR0, this.geomInfo.r0);
+      gl.uniform1f(this.uPart.uScale, this.geomInfo.scale);
       gl.drawArrays(gl.POINTS, 0, this.dynCount);
     }
 

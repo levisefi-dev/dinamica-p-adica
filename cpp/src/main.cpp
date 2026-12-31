@@ -928,7 +928,7 @@ int WINAPI WinMain(HINSTANCE hInst, HINSTANCE, LPSTR cmd_line, int show_cmd) {
             [&](qp::u64 x, qp::u64 y, qp::u64 m, qp::u64& nx, qp::u64& ny) { bad.eval_homog(x, y, m, nx, ny); },
             qp::ViewMode::EulerEscape, 64, pool
         );
-        return (balls.size() == 140625 && orb.n_pts == balls.size() && mandel.size() > 15000 &&
+        return (balls.size() > 140000 && orb.n_pts == balls.size() && mandel.size() > 15000 &&
                 e_basins.stats.distinct_attr_basins == 2 && e_esc.stats.escaped_pts > 0) ? 0 : 1;
     }
 

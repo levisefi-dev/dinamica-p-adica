@@ -125,7 +125,25 @@ int main() {
                 assert(orb_ext.pos_im[i] == orb_full.pos_im[i]);
             }
         }
-        std::cout << "[presets] 15/15 OK + extension incremental +1 OK (p=5, " << balls.size() << " pts x 7 pasos)\n";
+        assert(balls.size() > 28000);
+        // Verificar capas iniciales 1/p, 1/p^2, 1/p^3 y conteo exacto lod_level <= k == p^k en el disco 0
+        bool has_inf_layer[4]{};
+        std::size_t lod_cnt[4]{};
+        for (std::size_t i = 0; i < balls.size(); ++i) {
+            if (balls.region0[i] == 2) {
+                const qp::u64 w = g5.inverse_value(balls.x[i], balls.y[i]);
+                const int vw = qp::vp_u64(w, g5.p_u64, g5.prec);
+                if (vw >= 1 && vw <= 3) has_inf_layer[vw] = true;
+            } else if (balls.region0[i] == 0) {
+                for (int k = 0; k <= 3; ++k) {
+                    if (balls.lod_level[i] <= k) ++lod_cnt[k];
+                }
+            }
+        }
+        assert(has_inf_layer[1] && has_inf_layer[2] && has_inf_layer[3]);
+        assert(lod_cnt[0] == 1 && lod_cnt[1] == 5 && lod_cnt[2] == 25 && lod_cnt[3] == 125);
+        std::cout << "[presets] 15/15 OK + extension incremental +1 + capas inf(1..3) + LOD exacto OK (p=5, "
+                  << balls.size() << " pts x 7 pasos)\n";
     }
 
     // 4. Mandelbrot p-ádico: períodos exactos exhaustivos y centro de período 3
