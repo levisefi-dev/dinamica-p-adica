@@ -65,12 +65,13 @@ jobs:
             ## Novedades de ${{ github.ref_name }}
 
             - **Laboratorio Web con WebAssembly + WebGL2** en GitHub Pages (`https://levisefi-dev.github.io/dinamica-p-adica/webapp/`):
-              - Motor C++20 compilado a WebAssembly (aritmética exacta `uint64_t` / `__uint128_t` hasta `mod p³⁹`).
+              - Motor C++20 compilado a WebAssembly (aritmética exacta `uint64_t` / `__uint128_t` hasta `mod p³⁹`, ~192 KB en un solo archivo).
+              - **Zoom infinito adaptativo al viewport (BFS bajo demanda hasta `10,000,000×` con ancla `double`)**, capas exteriores de $\infty$ sin recorte circular y **LOD automático en GPU**.
               - Modos Eulerianos: **Cuencas de atracción** (discos/subdiscos acumuladores vs. drenantes con brillo adaptativo al zoom) y **Tiempos de escape / conjunto de Julia**.
               - Iteraciones extendidas (`3..32` en Lagrangiano, `16..512` en Euleriano), botón `+1` extensible más allá del límite y reinicio limpio a `n = 0` al cambiar de vista.
               - Preset **Newton cúbico `(2z³+a)/(3z²)`** y acceso directo **`-1/p²`** en Mandelbrot.
             - **Aplicación nativa Windows (`qp_lab-windows-x64.exe`)**:
               - Ejecutable **100 % estático** (sin DLLs externas de runtime), multihilo con C++20 + OpenGL.
-              - Hasta **1.5 millones de puntos** en tiempo real en hardware multinúcleo.
-              - **Bosque de $\infty$ sin recorte circular** (`250 × limit`, `embed_depth = 12`) y **zoom exterior hasta `0.002×`** para explorar las capas $1/p, 1/p^2, 1/p^3, 1/p^4, \dots$ completas.
+              - **Zoom infinito adaptativo al viewport (`0.002×`–`10,000,000×`)** con BFS bajo demanda (`30K / 120K / 400K` pts visibles, precisión `double` en ancla `uAnchor` y círculos de fondo $Q_p$).
+              - **Capas exteriores de $\infty$ ($1/p, 1/p^2, 1/p^3, 1/p^4, \dots$) sin recorte circular** y **LOD automático en GPU** para evitar saturación en vistas panorámicas.
           files: qp_lab-windows-x64.exe

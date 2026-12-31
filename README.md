@@ -3,7 +3,7 @@
 ![Python](https://img.shields.io/badge/Python-3.10%2B-3776ab?logo=python&logoColor=white)
 ![C++20](https://img.shields.io/badge/C%2B%2B20-OpenGL%20%2B%2024%20threads-f59e0b)
 ![Web App](https://img.shields.io/badge/Web%20App-WebAssembly%20%2B%20WebGL2-56cfe1)
-![Release](https://img.shields.io/badge/Release-v2.0.1-4ade80)
+![Release](https://img.shields.io/badge/Release-v2.0.2-4ade80)
 ![License](https://img.shields.io/badge/License-MIT-ffd166)
 
 Visualización fractal, generación de animaciones GIF y laboratorio web interactivo a 60 FPS para estudiar la **dinámica discreta de funciones racionales** $f : \mathbb{P}^1(\mathbb{Q}_p) \to \mathbb{P}^1(\mathbb{Q}_p)$ sobre la recta proyectiva no arquimediana, usando una inmersión estereográfica inspirada en la proyección de $\mathbb{P}^1(\mathbb{C})$.
@@ -37,8 +37,8 @@ Visualización fractal, generación de animaciones GIF y laboratorio web interac
 | --- | --- |
 | [`Q_p.py`](Q_p.py) | Generador original de *wallpapers* fractales de alta resolución de $\mathbb{P}^1(\mathbb{Q}_p)$ en PNG (`matplotlib` + `numpy`). |
 | [`Qp_dynamics.py`](Qp_dynamics.py) | Animador CLI en Python con aritmética proyectiva exacta, **14 dinámicas curadas**, compilador AST seguro para fórmulas libres (`--expr`), exportación a GIF optimizado y suite de verificación matemática (`--verify-only`). |
-| [`webapp/`](webapp/) | **Laboratorio web interactivo** impulsado por **C++20 WebAssembly (`wasm/qp_engine.js`, 173 KB) + WebGL2** (con *fallback* a Canvas 2D + `BigInt`): modos Lagrangiano y Eulerianos, hasta **512 iteraciones**, brillo adaptativo al zoom, `+1` extensible, `p = 3..13` y Mandelbrot `z²+c` adaptativo. |
-| [`cpp/`](cpp/) | **Aplicación nativa de alto rendimiento en C++20 + OpenGL** (pool de hilos `std::thread`, aritmética exacta `__uint128_t` / `uint64_t` mod $p^M$, ejecutable 100 % estático): hasta **1.5 millones de puntos**, **modos Eulerianos** (cuencas con separación acumulador/drenante multi-escala y brillo adaptativo al zoom + tiempos de escape / Julia) y hasta **512 iteraciones**. |
+| [`webapp/`](webapp/) | **Laboratorio web interactivo** impulsado por **C++20 WebAssembly (`wasm/qp_engine.js`, 192 KB) + WebGL2** (con *fallback* a Canvas 2D + `BigInt`): **zoom infinito adaptativo al viewport (BFS bajo demanda hasta `10,000,000×` con ancla `double`)**, capas exteriores de $\infty$ sin recorte circular, LOD en GPU, modos Lagrangiano y Eulerianos, hasta **512 iteraciones**, `+1` extensible, `p = 3..13` y Mandelbrot `z²+c` adaptativo. |
+| [`cpp/`](cpp/) | **Aplicación nativa de alto rendimiento en C++20 + OpenGL** (pool de hilos `std::thread`, aritmética exacta `__uint128_t` / `uint64_t` mod $p^M$, ejecutable 100 % estático): **zoom infinito adaptativo al viewport (BFS bajo demanda hasta `10,000,000×` con ancla `double`)**, capas exteriores de $\infty$ (`1/p, 1/p², 1/p³, 1/p⁴, …`) sin recorte circular, zoom exterior `0.002×`, LOD en GPU, **modos Eulerianos** (cuencas con separación acumulador/drenante multi-escala y brillo adaptativo al zoom + tiempos de escape / Julia) y hasta **512 iteraciones**. |
 | [`docs/MATHEMATICS.md`](docs/MATHEMATICS.md) | Notas matemáticas detalladas: partición ultramétrica, dígitos balanceados, inmersión de Teichmüller, inversión exacta de círculos y análisis de las familias dinámicas. |
 
 ---
@@ -219,9 +219,9 @@ Pensada para explorar millones de puntos exactos en $\mathbb{P}^1(\mathbb{Q}_p)$
   - **`3` · Euleriano: Tiempos de escape (Julia):** rampa logarítmica *Inferno* para $\tau(z_0)$ en mapas de mala reducción (como `(z^2-z)/p` o **`-1/p²`** en Mandelbrot), destacando en oro-blanco los puntos que permanecen acotados.
 - **Iteraciones extendidas (`16..512` en Euleriano):** permiten revelar ciclos indiferentes de período largo (p. ej., `294` mod $7^4$ en $z^2 + 4905475$ para $p = 7$). Incluye parada temprana en puntos fijos exactos y **15 presets** (con **Newton cúbico `(2*z^3 + a)/(3*z^2)`**).
 - **Rendimiento medido (24 hilos, GCC 16.1.0 `-O3 -march=native -static`):**
-  - `140,625 pts` (`p = 5`): Lagrangiano 7 pasos **`54.1 ms`** · Cuencas 48 it. **`58.1 ms`** · Cuencas 256 it. **`291.2 ms`** · Escape 256 it. **`3.2 ms`**.
-  - `703,125 pts` (`p = 5`): Cuencas 48 it. **`304.0 ms`** · Escape 64 it. **`14.0 ms`**.
-  - Mandelbrot `p = 7` Masivo (`132,055` parámetros): **`43.7 ms`**.
+  - `155,625 pts` (`p = 5`): Lagrangiano 7 pasos **`67.2 ms`** · Cuencas 48 it. **`66.3 ms`** · Cuencas 256 it. **`315.4 ms`** · Escape 256 it. **`3.7 ms`**.
+  - `778,125 pts` (`p = 5`): Cuencas 48 it. **`313.5 ms`** · Escape 64 it. **`15.2 ms`**.
+  - Mandelbrot `p = 7` Masivo (`132,055` parámetros): **`44.7 ms`**.
 
 ```bat
 cd cpp
@@ -234,7 +234,7 @@ Consulta todos los detalles y benchmarks en [`cpp/README.md`](cpp/README.md) y l
 
 ### Descarga directa (GitHub Releases)
 
-El ejecutable estático `qp_lab-windows-x64.exe` (sin DLLs externas) se publica automáticamente en la pestaña **[Releases](https://github.com/levisefi-dev/dinamica-p-adica/releases)** mediante [`.github/workflows/release.yml`](.github/workflows/release.yml) cada vez que se etiqueta una versión `v*` (última: **`v2.0.1`**).
+El ejecutable estático `qp_lab-windows-x64.exe` (sin DLLs externas) se publica automáticamente en la pestaña **[Releases](https://github.com/levisefi-dev/dinamica-p-adica/releases)** mediante [`.github/workflows/release.yml`](.github/workflows/release.yml) cada vez que se etiqueta una versión `v*` (última: **`v2.0.2`**).
 
 ---
 
