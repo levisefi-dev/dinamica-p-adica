@@ -72,4 +72,5 @@ jobs:
             - **Aplicación nativa Windows (`qp_lab-windows-x64.exe`)**:
               - Ejecutable **100 % estático** (sin DLLs externas de runtime), multihilo con C++20 + OpenGL.
               - Hasta **1.5 millones de puntos** en tiempo real en hardware multinúcleo.
+              - **Bosque de $\infty$ sin recorte circular** (`250 × limit`, `embed_depth = 12`) y **zoom exterior hasta `0.002×`** para explorar las capas $1/p, 1/p^2, 1/p^3, 1/p^4, \dots$ completas.
           files: qp_lab-windows-x64.exe

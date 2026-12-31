@@ -3,7 +3,7 @@
 ![Python](https://img.shields.io/badge/Python-3.10%2B-3776ab?logo=python&logoColor=white)
 ![C++20](https://img.shields.io/badge/C%2B%2B20-OpenGL%20%2B%2024%20threads-f59e0b)
 ![Web App](https://img.shields.io/badge/Web%20App-WebAssembly%20%2B%20WebGL2-56cfe1)
-![Release](https://img.shields.io/badge/Release-v2.0.0-4ade80)
+![Release](https://img.shields.io/badge/Release-v2.0.1-4ade80)
 ![License](https://img.shields.io/badge/License-MIT-ffd166)
 
 Visualización fractal, generación de animaciones GIF y laboratorio web interactivo a 60 FPS para estudiar la **dinámica discreta de funciones racionales** $f : \mathbb{P}^1(\mathbb{Q}_p) \to \mathbb{P}^1(\mathbb{Q}_p)$ sobre la recta proyectiva no arquimediana, usando una inmersión estereográfica inspirada en la proyección de $\mathbb{P}^1(\mathbb{C})$.
@@ -234,7 +234,7 @@ Consulta todos los detalles y benchmarks en [`cpp/README.md`](cpp/README.md) y l
 
 ### Descarga directa (GitHub Releases)
 
-El ejecutable estático `qp_lab-windows-x64.exe` (sin DLLs externas) se publica automáticamente en la pestaña **[Releases](https://github.com/levisefi-dev/dinamica-p-adica/releases)** mediante [`.github/workflows/release.yml`](.github/workflows/release.yml) cada vez que se etiqueta una versión `v*` (empezando por **`v2.0.0`**).
+El ejecutable estático `qp_lab-windows-x64.exe` (sin DLLs externas) se publica automáticamente en la pestaña **[Releases](https://github.com/levisefi-dev/dinamica-p-adica/releases)** mediante [`.github/workflows/release.yml`](.github/workflows/release.yml) cada vez que se etiqueta una versión `v*` (última: **`v2.0.1`**).
 
 ---
 
