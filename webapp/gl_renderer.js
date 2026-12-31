@@ -468,8 +468,9 @@ void main() {
         // Etiquetas ±1, ±2, ...
         for (let k = 0; k < geom.residueOrder.length; k++) {
           const d = geom.residueOrder[k];
-          const tr = geom.teichReBal(d);
-          const ti = geom.teichImBal(d);
+          const tr = geom.teichRe.get(d);
+          const ti = geom.teichIm.get(d);
+          if (tr === undefined || ti === undefined) continue;
           const pos = this.worldToScreen(tr * (1 + rOff * 0.92), ti * (1 + rOff * 0.92));
           if (pos.x < -30 || pos.x > this.width + 30 || pos.y < -20 || pos.y > this.height + 20) continue;
           ctx.fillStyle = "rgba(226, 232, 240, 0.78)";
@@ -481,9 +482,12 @@ void main() {
           ctx.fillStyle = "rgba(125, 211, 252, 0.62)";
           for (let k = 0; k < geom.residueOrder.length; k++) {
             const d = geom.residueOrder[k];
+            const tr = geom.teichRe.get(d);
+            const ti = geom.teichIm.get(d);
+            if (tr === undefined || ti === undefined) continue;
             const dist = 1 / (geom.scale * geom.factor * geom.r0);
-            const wx = geom.teichReBal(d) * Math.min(geom.limit * 0.62, dist);
-            const wy = -geom.teichImBal(d) * Math.min(geom.limit * 0.62, dist);
+            const wx = tr * Math.min(geom.limit * 0.62, dist);
+            const wy = -ti * Math.min(geom.limit * 0.62, dist);
             const sp = this.worldToScreen(wx, wy);
             if (sp.x < 10 || sp.x > this.width - 10 || sp.y < 10 || sp.y > this.height - 10) continue;
             const lbl = d === 1 ? "1/p" : d === -1 ? "−1/p" : (d > 0 ? "1/(" + d + "p)" : "−1/(" + (-d) + "p)");

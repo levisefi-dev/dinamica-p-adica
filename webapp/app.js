@@ -129,7 +129,7 @@
     nIters: 6,
     eulerIters: 64,
     colorScheme: "sectors",
-    density: "high",
+    density: "medium",
     expr: PRESETS[0].expr,
     activePresetId: PRESETS[0].id,
     playing: true,
@@ -917,6 +917,7 @@
   // Bucle de animación a 60 FPS
   // -------------------------------------------------------------------------
   function tick(nowMs) {
+    requestAnimationFrame(tick);
     if (state.lastFrameMs === 0) state.lastFrameMs = nowMs;
     const dt = Math.min(0.1, (nowMs - state.lastFrameMs) / 1000);
     state.lastFrameMs = nowMs;
@@ -960,7 +961,6 @@
     if (state.mode === "mandelbrot") {
       mandelRenderer.render();
     }
-    requestAnimationFrame(tick);
   }
 
   function setPlaying(flag) {
@@ -980,12 +980,18 @@
     exprDebounce = setTimeout(() => recomputeDynamics(false), state.useWasm ? 60 : 110);
   });
 
+  let pendingParamRecompute = 0;
   function bindParamSlider(inputEl, valEl, key) {
     inputEl.addEventListener("input", () => {
       const v = Number(inputEl.value);
       state[key] = v;
       valEl.textContent = String(v);
-      recomputeDynamics(false);
+      if (!pendingParamRecompute) {
+        pendingParamRecompute = requestAnimationFrame(() => {
+          pendingParamRecompute = 0;
+          recomputeDynamics(false);
+        });
+      }
     });
   }
   bindParamSlider(el.paramA, el.paramAVal, "a");
