@@ -105,7 +105,11 @@ struct AppState {
     qp::BallInitData balls;
     qp::OrbitData orbits;
     qp::EulerianData euler_data;
+    std::vector<qp::BackdropCircle> backdrop_circles;
     bool orbits_dirty = true;
+    bool viewport_dirty = false;
+    std::chrono::steady_clock::time_point viewport_dirty_since{};
+    double anchor_x = 0.0, anchor_y = 0.0;
     qp::GLRenderer gl;
 
     bool playing = true;
@@ -179,8 +183,9 @@ static void update_stats_text(AppState& app) {
                       app.mandel_data.size(), app.mandel_compute_ms);
         oss << buf;
     }
-    std::snprintf(buf, sizeof(buf), "Dinamica: %zu pts | %d ms (%u hilos)\r\n",
-                  app.balls.size(), static_cast<int>(app.last_compute_ms + 0.5), app.pool.size());
+    std::snprintf(buf, sizeof(buf), "Dinamica: %zu pts | niv %d | %d ms (%u h)\r\n",
+                  app.balls.size(), app.balls.max_depth_reached,
+                  static_cast<int>(app.last_compute_ms + 0.5), app.pool.size());
     oss << buf;
 
     if (app.view_mode == qp::ViewMode::EulerBasins) {
@@ -256,7 +261,7 @@ static void recompute_dynamics(AppState& app, bool reset_time) {
         app.euler_data = qp::compute_eulerian_parallel(app.balls, app.geom, eval_fn, app.view_mode, app.euler_iters, app.pool);
         app.orbits_dirty = true;
         app.gl.euler_mode = true;
-        app.gl.upload_eulerian(app.balls, app.euler_data);
+        app.gl.upload_eulerian(app.balls, app.euler_data, app.anchor_x, app.anchor_y);
     }
     app.last_compute_ms = std::chrono::duration<double, std::milli>(std::chrono::steady_clock::now() - t0).count();
     app.status_msg = comp.pretty_formula + "  (grado " + std::to_string(comp.degree) + ")";
@@ -297,7 +302,7 @@ static void recompute_mandel_dynamics(AppState& app, bool reset_time) {
         app.euler_data = qp::compute_eulerian_parallel(app.balls, app.geom, eval_fn, app.view_mode, app.euler_iters, app.pool);
         app.orbits_dirty = true;
         app.gl.euler_mode = true;
-        app.gl.upload_eulerian(app.balls, app.euler_data);
+        app.gl.upload_eulerian(app.balls, app.euler_data, app.anchor_x, app.anchor_y);
     }
     app.last_compute_ms = std::chrono::duration<double, std::milli>(std::chrono::steady_clock::now() - t0).count();
 
@@ -321,11 +326,46 @@ static void rebuild_mandelbrot(AppState& app) {
     app.mandel_dirty = false;
 }
 
+static std::size_t viewport_budget_for(qp::DensityTier tier) noexcept {
+    if (tier == qp::DensityTier::Fast) return 30000;
+    if (tier == qp::DensityTier::Massive) return 400000;
+    return 120000;
+}
+
+static void mark_viewport_dirty(AppState& app) {
+    app.viewport_dirty = true;
+    app.viewport_dirty_since = std::chrono::steady_clock::now();
+}
+
+static void resample_viewport(AppState& app, bool reset_time) {
+    RECT grc{};
+    GetClientRect(app.hwnd_gl, &grc);
+    const int total_w = std::max(100, static_cast<int>(grc.right - grc.left));
+    const int vh = std::max(100, static_cast<int>(grc.bottom - grc.top));
+    const int rw = app.mandel_view ? std::max(100, total_w - total_w / 2) : total_w;
+
+    qp::Viewport2D view{
+        app.gl.dyn_cam.cx,
+        app.gl.dyn_cam.cy,
+        app.gl.dyn_cam.ppu(rw, vh, app.geom.limit),
+        rw,
+        vh
+    };
+    app.anchor_x = app.gl.dyn_cam.cx;
+    app.anchor_y = app.gl.dyn_cam.cy;
+    const bool include_global = (app.view_mode == qp::ViewMode::Lagrangian);
+    app.balls = qp::sample_viewport_balls_parallel(
+        app.geom, view, viewport_budget_for(app.density), app.scheme,
+        include_global, app.pool, &app.backdrop_circles
+    );
+    app.gl.upload_backdrop(app.backdrop_circles, 36, app.anchor_x, app.anchor_y);
+    app.viewport_dirty = false;
+    if (app.mandel_view) recompute_mandel_dynamics(app, reset_time);
+    else recompute_dynamics(app, reset_time);
+}
+
 static void rebuild_geometry(AppState& app, int p) {
     app.geom = qp::PadicGeometry(p);
-    app.balls = qp::sample_initial_balls_parallel(app.geom, app.density, app.scheme, app.pool);
-    auto bg = qp::generate_backdrop_circles(app.geom, app.scheme);
-    app.gl.upload_backdrop(bg);
     app.gl.dyn_cam.reset("all", app.geom.r0, app.geom.limit);
     app.gl.mandel_cam.reset("zp", app.geom.r0, app.geom.limit);
     app.mandel_dirty = true;
@@ -333,10 +373,8 @@ static void rebuild_geometry(AppState& app, int p) {
     app.mandel_cy = 1;
     if (app.mandel_view) {
         rebuild_mandelbrot(app);
-        recompute_mandel_dynamics(app, true);
-    } else {
-        recompute_dynamics(app, true);
     }
+    resample_viewport(app, true);
 }
 
 static void apply_preset(AppState& app, int idx) {
@@ -626,14 +664,9 @@ static void handle_command(AppState& app, WPARAM wp) {
             if (code == CBN_SELCHANGE) {
                 const int sel = static_cast<int>(SendMessageA(app.combo_density, CB_GETCURSEL, 0, 0));
                 app.density = static_cast<qp::DensityTier>(std::clamp(sel, 0, 2));
-                app.balls = qp::sample_initial_balls_parallel(app.geom, app.density, app.scheme, app.pool);
                 app.mandel_dirty = true;
-                if (app.mandel_view) {
-                    rebuild_mandelbrot(app);
-                    recompute_mandel_dynamics(app, false);
-                } else {
-                    recompute_dynamics(app, false);
-                }
+                if (app.mandel_view) rebuild_mandelbrot(app);
+                resample_viewport(app, false);
             }
             break;
         case ID_COMBO_PRESET:
@@ -657,8 +690,7 @@ static void handle_command(AppState& app, WPARAM wp) {
                 const int sel = static_cast<int>(SendMessageA(app.combo_scheme, CB_GETCURSEL, 0, 0));
                 app.scheme = static_cast<qp::ColorScheme>(std::clamp(sel, 0, 3));
                 qp::recolor_balls_parallel(app.balls, app.geom, app.scheme, app.pool);
-                app.gl.upload_backdrop(qp::generate_backdrop_circles(app.geom, app.scheme));
-                if (app.view_mode == qp::ViewMode::Lagrangian) app.gl.invalidate_step();
+                resample_viewport(app, false);
             }
             break;
         case ID_COMBO_MANDEL_COLOR:
@@ -730,10 +762,12 @@ static void handle_command(AppState& app, WPARAM wp) {
         case ID_BTN_CAM_ALL:
             app.gl.dyn_cam.reset("all", app.geom.r0, app.geom.limit);
             if (app.mandel_view) app.gl.mandel_cam.reset("all", app.geom.r0, app.geom.limit);
+            mark_viewport_dirty(app);
             break;
         case ID_BTN_CAM_ZP:
             app.gl.dyn_cam.reset("zp", app.geom.r0, app.geom.limit);
             if (app.mandel_view) app.gl.mandel_cam.reset("zp", app.geom.r0, app.geom.limit);
+            mark_viewport_dirty(app);
             break;
         default: break;
     }
@@ -815,6 +849,7 @@ static LRESULT CALLBACK gl_wndproc(HWND hwnd, UINT msg, WPARAM wp, LPARAM lp) {
                 } else {
                     const int rw = app.mandel_view ? (vw - vw / 2) : vw;
                     app.gl.dyn_cam.pan(dx, dy, rw, vh, app.geom.limit);
+                    mark_viewport_dirty(app);
                 }
                 app.last_pt = {x, y};
             }
@@ -846,6 +881,7 @@ static LRESULT CALLBACK gl_wndproc(HWND hwnd, UINT msg, WPARAM wp, LPARAM lp) {
                 const int ox = app.mandel_view ? (x - vw / 2) : x;
                 const int rw = app.mandel_view ? (vw - vw / 2) : vw;
                 app.gl.dyn_cam.zoom_at(ox, y, rw, vh, app.geom.limit, 3.0);
+                mark_viewport_dirty(app);
             }
             return 0;
         }
@@ -859,6 +895,7 @@ static LRESULT CALLBACK gl_wndproc(HWND hwnd, UINT msg, WPARAM wp, LPARAM lp) {
                 const int ox = app.mandel_view ? (pt.x - vw / 2) : pt.x;
                 const int rw = app.mandel_view ? (vw - vw / 2) : vw;
                 app.gl.dyn_cam.zoom_at(ox, pt.y, rw, vh, app.geom.limit, factor);
+                mark_viewport_dirty(app);
             }
             return 0;
         }
@@ -873,6 +910,7 @@ static LRESULT CALLBACK main_wndproc(HWND hwnd, UINT msg, WPARAM wp, LPARAM lp) 
     switch (msg) {
         case WM_SIZE:
             layout_children(app);
+            mark_viewport_dirty(app);
             return 0;
         case WM_KEYDOWN: {
             HWND focus = GetFocus();
@@ -1039,8 +1077,13 @@ int WINAPI WinMain(HINSTANCE hInst, HINSTANCE, LPSTR cmd_line, int show_cmd) {
             }
 
             if (app.orbits.n_pts > 0 && !app.orbits_dirty && app.gl.uploaded_step() != k) {
-                app.gl.upload_dyn_step(app.balls, app.orbits, k);
+                app.gl.upload_dyn_step(app.balls, app.orbits, k, app.anchor_x, app.anchor_y);
             }
+        }
+
+        if (app.viewport_dirty && !app.dragging &&
+            std::chrono::duration<double, std::milli>(now - app.viewport_dirty_since).count() >= 110.0) {
+            resample_viewport(app, false);
         }
 
         RECT grc{};

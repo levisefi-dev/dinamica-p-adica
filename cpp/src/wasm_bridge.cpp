@@ -36,8 +36,12 @@ struct WasmState {
     bool orbits_valid = false;
     bool euler_valid = false;
 
-    std::vector<float> particle_buf; // 8 floats/pt: x0,y0,x1,y1,r,g,b,flags
-    std::vector<float> backdrop_buf; // 6 floats/vert: x,y,r,g,b,a
+    std::vector<float> particle_buf; // 8 floats/pt: x0,y0,x1,y1,r,g,b,flags (relativos a anchor)
+    std::vector<float> backdrop_buf; // 6 floats/vert: x,y,r,g,b,a (relativos a anchor)
+    std::vector<BackdropCircle> backdrop_circles;
+    double anchor_x = 0.0;
+    double anchor_y = 0.0;
+    bool using_viewport = false;
 
     std::string status_str;
     std::string error_str;
@@ -67,20 +71,25 @@ static BallInitData sample_web_balls(const PadicGeometry& geom, int web_density,
     return sample_initial_balls_depth(geom, web_sample_depth(geom.p, web_density), scheme, g_st.pool);
 }
 
-static void rebuild_backdrop_buf() {
-    auto circles = generate_backdrop_circles(g_st.geom, g_st.scheme);
+static std::size_t web_viewport_budget(int web_density) noexcept {
+    if (web_density <= 0) return 6000;
+    if (web_density == 1) return 25000;
+    return 100000;
+}
+
+static void rebuild_backdrop_buf_from(const std::vector<BackdropCircle>& circles, double ax, double ay) {
     constexpr int kSegs = 36;
-    constexpr float kTwoPi = 6.28318530718f;
+    constexpr double kTwoPi = 6.283185307179586;
     g_st.backdrop_buf.clear();
     g_st.backdrop_buf.reserve(circles.size() * kSegs * 2 * 6);
     for (const auto& c : circles) {
         const float alpha = (c.layer == 2) ? 0.22f : 0.28f;
-        float px = c.cx + c.r;
-        float py = c.cy;
+        float px = static_cast<float>((c.cx + c.r) - ax);
+        float py = static_cast<float>(c.cy - ay);
         for (int i = 1; i <= kSegs; ++i) {
-            const float ang = kTwoPi * static_cast<float>(i) / static_cast<float>(kSegs);
-            const float nx = c.cx + c.r * std::cos(ang);
-            const float ny = c.cy + c.r * std::sin(ang);
+            const double ang = kTwoPi * static_cast<double>(i) / static_cast<double>(kSegs);
+            const float nx = static_cast<float>((c.cx + c.r * std::cos(ang)) - ax);
+            const float ny = static_cast<float>((c.cy + c.r * std::sin(ang)) - ay);
             g_st.backdrop_buf.push_back(px);
             g_st.backdrop_buf.push_back(py);
             g_st.backdrop_buf.push_back(c.rgb.r);
@@ -99,8 +108,15 @@ static void rebuild_backdrop_buf() {
     }
 }
 
+static void rebuild_backdrop_buf() {
+    g_st.backdrop_circles = generate_backdrop_circles(g_st.geom, g_st.scheme);
+    rebuild_backdrop_buf_from(g_st.backdrop_circles, g_st.anchor_x, g_st.anchor_y);
+}
+
 static void pack_euler_particles() {
     const std::size_t n = g_st.balls.size();
+    const double ax = g_st.anchor_x;
+    const double ay = g_st.anchor_y;
     g_st.particle_buf.resize(n * 8);
     for (std::size_t i = 0; i < n; ++i) {
         float flags = 0.0f;
@@ -108,8 +124,8 @@ static void pack_euler_particles() {
         if (g_st.euler.is_hot[i]) flags += 4.0f;
         flags += 8.0f * static_cast<float>(std::min<uint8_t>(15, g_st.balls.lod_level[i]));
         const std::size_t o = i * 8;
-        g_st.particle_buf[o + 0] = g_st.balls.re0[i];
-        g_st.particle_buf[o + 1] = g_st.balls.im0[i];
+        g_st.particle_buf[o + 0] = static_cast<float>(g_st.balls.re0_d[i] - ax);
+        g_st.particle_buf[o + 1] = static_cast<float>(g_st.balls.im0_d[i] - ay);
         g_st.particle_buf[o + 2] = static_cast<float>(g_st.euler.ret_depth[i]);
         g_st.particle_buf[o + 3] = static_cast<float>(g_st.euler.role[i]);
         g_st.particle_buf[o + 4] = g_st.euler.r[i];
@@ -175,31 +191,31 @@ static bool parse_mandel_c_mod(const char* raw, const PadicGeometry& geom, u64& 
     return true;
 }
 
-static void interp_cpu(float x0, float y0, float x1, float y1, float u, float& ox, float& oy) noexcept {
-    const float a0 = std::hypot(x0, y0);
-    const float a1 = std::hypot(x1, y1);
-    if (a0 > 2.2f && a1 > 2.2f) {
-        const float th0 = std::atan2(y0, x0);
-        const float th1 = std::atan2(y1, x1);
-        constexpr float kPi = 3.14159265359f;
-        float dth = std::fmod(th1 - th0 + kPi, 2.0f * kPi);
-        if (dth < 0.0f) dth += 2.0f * kPi;
+static void interp_cpu(double x0, double y0, double x1, double y1, double u, double& ox, double& oy) noexcept {
+    const double a0 = std::hypot(x0, y0);
+    const double a1 = std::hypot(x1, y1);
+    if (a0 > 2.2 && a1 > 2.2) {
+        const double th0 = std::atan2(y0, x0);
+        const double th1 = std::atan2(y1, x1);
+        constexpr double kPi = 3.14159265358979323846;
+        double dth = std::fmod(th1 - th0 + kPi, 2.0 * kPi);
+        if (dth < 0.0) dth += 2.0 * kPi;
         dth -= kPi;
-        if (std::abs(std::abs(dth) - kPi) < 1e-3f) dth = -kPi;
-        const float rr = std::exp((1.0f - u) * std::log(a0) + u * std::log(a1));
-        const float th = th0 + u * dth;
+        if (std::abs(std::abs(dth) - kPi) < 1e-3) dth = -kPi;
+        const double rr = std::exp((1.0 - u) * std::log(a0) + u * std::log(a1));
+        const double th = th0 + u * dth;
         ox = rr * std::cos(th);
         oy = rr * std::sin(th);
         return;
     }
-    const float dx = x1 - x0;
-    const float dy = y1 - y0;
-    if (std::hypot(dx, dy) >= 0.8f) {
-        const float mx = 0.5f * (x0 + x1) - 0.14f * dy;
-        const float my = 0.5f * (y0 + y1) + 0.14f * dx;
-        const float om = 1.0f - u;
-        ox = om * om * x0 + 2.0f * om * u * mx + u * u * x1;
-        oy = om * om * y0 + 2.0f * om * u * my + u * u * y1;
+    const double dx = x1 - x0;
+    const double dy = y1 - y0;
+    if (std::hypot(dx, dy) >= 0.8) {
+        const double mx = 0.5 * (x0 + x1) - 0.14 * dy;
+        const double my = 0.5 * (y0 + y1) + 0.14 * dx;
+        const double om = 1.0 - u;
+        ox = om * om * x0 + 2.0 * om * u * mx + u * u * x1;
+        oy = om * om * y0 + 2.0 * om * u * my + u * u * y1;
         return;
     }
     ox = x0 + u * dx;
@@ -217,6 +233,9 @@ QP_EXPORT int qp_init(int p, int web_density, int color_scheme) {
     g_st.geom = PadicGeometry(p);
     g_st.web_density = std::clamp(web_density, 0, 2);
     g_st.scheme = static_cast<ColorScheme>(std::clamp(color_scheme, 0, 3));
+    g_st.anchor_x = 0.0;
+    g_st.anchor_y = 0.0;
+    g_st.using_viewport = false;
     g_st.balls = sample_web_balls(g_st.geom, g_st.web_density, g_st.scheme);
     g_st.orbits_valid = false;
     g_st.euler_valid = false;
@@ -224,10 +243,47 @@ QP_EXPORT int qp_init(int p, int web_density, int color_scheme) {
     return static_cast<int>(g_st.balls.size());
 }
 
+QP_EXPORT int qp_init_viewport(
+    int p, int web_density, int color_scheme,
+    double cx, double cy, double ppu, int vw, int vh, int include_global
+) {
+    if (p < 3) return 0;
+    if (g_st.geom.p != p) g_st.geom = PadicGeometry(p);
+    g_st.web_density = std::clamp(web_density, 0, 2);
+    g_st.scheme = static_cast<ColorScheme>(std::clamp(color_scheme, 0, 3));
+    g_st.anchor_x = cx;
+    g_st.anchor_y = cy;
+    g_st.using_viewport = true;
+
+    Viewport2D view{cx, cy, ppu, std::max(64, vw), std::max(64, vh)};
+    const std::size_t budget = web_viewport_budget(g_st.web_density);
+    g_st.balls = sample_viewport_balls_parallel(
+        g_st.geom, view, budget, g_st.scheme, include_global != 0, g_st.pool, &g_st.backdrop_circles
+    );
+    g_st.orbits_valid = false;
+    g_st.euler_valid = false;
+    rebuild_backdrop_buf_from(g_st.backdrop_circles, g_st.anchor_x, g_st.anchor_y);
+    return static_cast<int>(g_st.balls.size());
+}
+
+QP_EXPORT int qp_get_viewport_depth() {
+    return g_st.balls.max_depth_reached;
+}
+
+QP_EXPORT void qp_get_anchor(double* out2) {
+    if (!out2) return;
+    out2[0] = g_st.anchor_x;
+    out2[1] = g_st.anchor_y;
+}
+
 QP_EXPORT void qp_recolor(int color_scheme) {
     g_st.scheme = static_cast<ColorScheme>(std::clamp(color_scheme, 0, 3));
     recolor_balls_parallel(g_st.balls, g_st.geom, g_st.scheme, g_st.pool);
-    rebuild_backdrop_buf();
+    if (g_st.using_viewport) {
+        rebuild_backdrop_buf_from(g_st.backdrop_circles, g_st.anchor_x, g_st.anchor_y);
+    } else {
+        rebuild_backdrop_buf();
+    }
 }
 
 QP_EXPORT void qp_get_geom_info(float* out5) {
@@ -361,6 +417,8 @@ QP_EXPORT const float* qp_pack_lagrangian_step(int step_k) {
     const std::size_t n = g_st.orbits.n_pts;
     const std::size_t off0 = static_cast<std::size_t>(k) * n;
     const std::size_t off1 = static_cast<std::size_t>(k + 1) * n;
+    const double ax = g_st.anchor_x;
+    const double ay = g_st.anchor_y;
     g_st.particle_buf.resize(n * 8);
     for (std::size_t i = 0; i < n; ++i) {
         float flags = 0.0f;
@@ -368,10 +426,10 @@ QP_EXPORT const float* qp_pack_lagrangian_step(int step_k) {
         if (g_st.orbits.at_inf[off1 + i]) flags += 2.0f;
         flags += 8.0f * static_cast<float>(std::min<uint8_t>(15, g_st.balls.lod_level[i]));
         const std::size_t o = i * 8;
-        g_st.particle_buf[o + 0] = g_st.orbits.pos_re[off0 + i];
-        g_st.particle_buf[o + 1] = g_st.orbits.pos_im[off0 + i];
-        g_st.particle_buf[o + 2] = g_st.orbits.pos_re[off1 + i];
-        g_st.particle_buf[o + 3] = g_st.orbits.pos_im[off1 + i];
+        g_st.particle_buf[o + 0] = static_cast<float>(g_st.orbits.pos_re[off0 + i] - ax);
+        g_st.particle_buf[o + 1] = static_cast<float>(g_st.orbits.pos_im[off0 + i] - ay);
+        g_st.particle_buf[o + 2] = static_cast<float>(g_st.orbits.pos_re[off1 + i] - ax);
+        g_st.particle_buf[o + 3] = static_cast<float>(g_st.orbits.pos_im[off1 + i] - ay);
         g_st.particle_buf[o + 4] = g_st.balls.r[i];
         g_st.particle_buf[o + 5] = g_st.balls.g[i];
         g_st.particle_buf[o + 6] = g_st.balls.b[i];
@@ -402,18 +460,18 @@ QP_EXPORT void qp_get_euler_stats(double* out8) {
     out8[7] = static_cast<double>(st.attr_pts);
 }
 
-QP_EXPORT int qp_pick_ball(float wx, float wy, float max_dist, int step_k, float u_eased, int is_euler) {
+QP_EXPORT int qp_pick_ball(double wx, double wy, double max_dist, int step_k, float u_eased, int is_euler) {
     const std::size_t n = g_st.balls.size();
     if (n == 0) return -1;
-    float best_d2 = max_dist * max_dist;
+    double best_d2 = max_dist * max_dist;
     int best = -1;
 
     if (is_euler || !g_st.orbits_valid) {
         for (std::size_t i = 0; i < n; ++i) {
             if (g_st.balls.at_inf0[i]) continue;
-            const float dx = g_st.balls.re0[i] - wx;
-            const float dy = g_st.balls.im0[i] - wy;
-            const float d2 = dx * dx + dy * dy;
+            const double dx = g_st.balls.re0_d[i] - wx;
+            const double dy = g_st.balls.im0_d[i] - wy;
+            const double d2 = dx * dx + dy * dy;
             if (d2 < best_d2) {
                 best_d2 = d2;
                 best = static_cast<int>(i);
@@ -427,14 +485,14 @@ QP_EXPORT int qp_pick_ball(float wx, float wy, float max_dist, int step_k, float
     const std::size_t off1 = static_cast<std::size_t>(k + 1) * n;
     for (std::size_t i = 0; i < n; ++i) {
         if (g_st.orbits.at_inf[off0 + i] && g_st.orbits.at_inf[off1 + i]) continue;
-        float px = g_st.orbits.pos_re[off0 + i];
-        float py = g_st.orbits.pos_im[off0 + i];
+        double px = g_st.orbits.pos_re[off0 + i];
+        double py = g_st.orbits.pos_im[off0 + i];
         if (u_eased > 0.001f) {
             interp_cpu(px, py, g_st.orbits.pos_re[off1 + i], g_st.orbits.pos_im[off1 + i], u_eased, px, py);
         }
-        const float dx = px - wx;
-        const float dy = py - wy;
-        const float d2 = dx * dx + dy * dy;
+        const double dx = px - wx;
+        const double dy = py - wy;
+        const double d2 = dx * dx + dy * dy;
         if (d2 < best_d2) {
             best_d2 = d2;
             best = static_cast<int>(i);

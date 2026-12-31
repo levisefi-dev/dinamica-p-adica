@@ -129,7 +129,7 @@ struct Camera2D {
         const double p0 = ppu(vw, vh, limit);
         const double wx = cx + (static_cast<double>(sx) - vw * 0.5) / p0;
         const double wy = cy - (static_cast<double>(sy) - vh * 0.5) / p0;
-        zoom = std::clamp(zoom * factor, 0.002, 50000.0);
+        zoom = std::clamp(zoom * factor, 0.002, 10000000.0);
         const double p1 = ppu(vw, vh, limit);
         cx = wx - (static_cast<double>(sx) - vw * 0.5) / p1;
         cy = wy + (static_cast<double>(sy) - vh * 0.5) / p1;
@@ -250,19 +250,22 @@ public:
 
     ~GLRenderer() { destroy(); }
 
-    void upload_backdrop(const std::vector<BackdropCircle>& circles, int segs = 36) {
+    void upload_backdrop(const std::vector<BackdropCircle>& circles, int segs = 36,
+                         double anchor_x = 0.0, double anchor_y = 0.0) {
         if (!initialized) return;
+        bg_anchor_x_ = anchor_x;
+        bg_anchor_y_ = anchor_y;
         std::vector<GpuLineVertex> verts;
         verts.reserve(circles.size() * static_cast<std::size_t>(segs) * 2);
-        constexpr float kTwoPi = 6.28318530718f;
+        constexpr double kTwoPi = 6.283185307179586;
         for (const auto& c : circles) {
             const float alpha = (c.layer == 2) ? 0.22f : 0.28f;
-            float px = c.cx + c.r;
-            float py = c.cy;
+            float px = static_cast<float>((c.cx + c.r) - anchor_x);
+            float py = static_cast<float>(c.cy - anchor_y);
             for (int i = 1; i <= segs; ++i) {
-                const float ang = kTwoPi * static_cast<float>(i) / static_cast<float>(segs);
-                const float nx = c.cx + c.r * std::cos(ang);
-                const float ny = c.cy + c.r * std::sin(ang);
+                const double ang = kTwoPi * static_cast<double>(i) / static_cast<double>(segs);
+                const float nx = static_cast<float>((c.cx + c.r * std::cos(ang)) - anchor_x);
+                const float ny = static_cast<float>((c.cy + c.r * std::sin(ang)) - anchor_y);
                 verts.push_back({px, py, c.rgb.r, c.rgb.g, c.rgb.b, alpha});
                 verts.push_back({nx, ny, c.rgb.r, c.rgb.g, c.rgb.b, alpha});
                 px = nx;
@@ -275,11 +278,14 @@ public:
                          verts.empty() ? nullptr : verts.data(), GL_STATIC_DRAW);
     }
 
-    void upload_dyn_step(const BallInitData& balls, const OrbitData& orbits, int step_k) {
+    void upload_dyn_step(const BallInitData& balls, const OrbitData& orbits, int step_k,
+                         double anchor_x = 0.0, double anchor_y = 0.0) {
         if (!initialized || orbits.n_pts == 0) {
             dyn_count_ = 0;
             return;
         }
+        anchor_x_ = anchor_x;
+        anchor_y_ = anchor_y;
         const int k = std::clamp(step_k, 0, std::max(0, orbits.n_iters - 1));
         const std::size_t n = orbits.n_pts;
         const std::size_t off0 = static_cast<std::size_t>(k) * n;
@@ -294,8 +300,10 @@ public:
                 flags += 8.0f * static_cast<float>(std::min<uint8_t>(15, balls.lod_level[i]));
             }
             staging_[i] = {
-                orbits.pos_re[off0 + i], orbits.pos_im[off0 + i],
-                orbits.pos_re[off1 + i], orbits.pos_im[off1 + i],
+                static_cast<float>(orbits.pos_re[off0 + i] - anchor_x),
+                static_cast<float>(orbits.pos_im[off0 + i] - anchor_y),
+                static_cast<float>(orbits.pos_re[off1 + i] - anchor_x),
+                static_cast<float>(orbits.pos_im[off1 + i] - anchor_y),
                 balls.r[i], balls.g[i], balls.b[i],
                 flags
             };
@@ -310,11 +318,14 @@ public:
     int uploaded_step() const noexcept { return uploaded_step_; }
     void invalidate_step() noexcept { uploaded_step_ = -1; }
 
-    void upload_eulerian(const BallInitData& balls, const EulerianData& euler) {
+    void upload_eulerian(const BallInitData& balls, const EulerianData& euler,
+                         double anchor_x = 0.0, double anchor_y = 0.0) {
         if (!initialized || balls.size() == 0 || euler.size() != balls.size()) {
             dyn_count_ = 0;
             return;
         }
+        anchor_x_ = anchor_x;
+        anchor_y_ = anchor_y;
         const std::size_t n = balls.size();
         staging_.resize(n);
         for (std::size_t i = 0; i < n; ++i) {
@@ -325,7 +336,8 @@ public:
                 flags += 8.0f * static_cast<float>(std::min<uint8_t>(15, balls.lod_level[i]));
             }
             staging_[i] = {
-                balls.re0[i], balls.im0[i],
+                static_cast<float>(balls.re0_d[i] - anchor_x),
+                static_cast<float>(balls.im0_d[i] - anchor_y),
                 static_cast<float>(euler.ret_depth[i]), static_cast<float>(euler.role[i]),
                 euler.r[i], euler.g[i], euler.b[i],
                 flags
@@ -384,7 +396,7 @@ public:
 
             const double m_ppu = mandel_cam.ppu(left_w, total_h, limit);
             if (show_backdrop && bg_count_ > 0) {
-                draw_lines(bg_vao_, bg_count_, mandel_cam, m_ppu, left_w, total_h, 0.60f);
+                draw_lines(bg_vao_, bg_count_, mandel_cam, m_ppu, left_w, total_h, 0.60f, bg_anchor_x_, bg_anchor_y_);
             }
             if (mandel_count_ > 0) {
                 glBlendFunc(GL_SRC_ALPHA, additive_glow ? GL_ONE : GL_ONE_MINUS_SRC_ALPHA);
@@ -394,7 +406,7 @@ public:
                 const float m_alpha = additive_glow ? (0.60f + 0.30f * m_zoom_boost) : (0.88f + 0.12f * m_zoom_boost);
                 const float m_bright = 1.0f + 0.25f * m_zoom_boost;
                 draw_particles(mandel_vao_, mandel_count_, mandel_cam, m_ppu, left_w, total_h,
-                               0.0f, pt_sz, m_alpha, 0, 1.0f, m_bright, 0.0f, static_cast<float>(scale));
+                               0.0f, pt_sz, m_alpha, 0, 1.0f, m_bright, 0.0f, static_cast<float>(scale), 0.0, 0.0);
             }
             if (selected_c && !selected_c->at_inf) {
                 draw_crosshair(selected_c->re, selected_c->im, mandel_cam, m_ppu, left_w, total_h);
@@ -430,7 +442,10 @@ private:
     GLuint part_prog_ = 0;
     GLint u_part_u_ = -1, u_part_cam_ = -1, u_part_ppu_ = -1, u_part_vp_ = -1, u_part_size_ = -1, u_part_alpha_ = -1;
     GLint u_part_euler_ = -1, u_part_zoom_depth_ = -1, u_part_bright_ = -1;
-    GLint u_part_r0_ = -1, u_part_scale_ = -1;
+    GLint u_part_r0_ = -1, u_part_scale_ = -1, u_part_anchor_ = -1;
+
+    double anchor_x_ = 0.0, anchor_y_ = 0.0;
+    double bg_anchor_x_ = 0.0, bg_anchor_y_ = 0.0;
 
     GLuint line_prog_ = 0;
     GLint u_line_cam_ = -1, u_line_ppu_ = -1, u_line_vp_ = -1, u_line_alpha_ = -1;
@@ -462,7 +477,7 @@ private:
         const double d_ppu = dyn_cam.ppu(vw, vh, limit);
         glBlendFunc(GL_SRC_ALPHA, GL_ONE_MINUS_SRC_ALPHA);
         if (show_backdrop && bg_count_ > 0) {
-            draw_lines(bg_vao_, bg_count_, dyn_cam, d_ppu, vw, vh, 1.0f);
+            draw_lines(bg_vao_, bg_count_, dyn_cam, d_ppu, vw, vh, 1.0f, bg_anchor_x_, bg_anchor_y_);
         }
         if (dyn_count_ > 0) {
             glBlendFunc(GL_SRC_ALPHA, additive_glow ? GL_ONE : GL_ONE_MINUS_SRC_ALPHA);
@@ -480,7 +495,7 @@ private:
                 const float hi_a = additive_glow ? 0.78f : 1.00f;
                 const float base_alpha = lo_a + (hi_a - lo_a) * zoom_boost;
                 draw_particles(dyn_vao_, dyn_count_, dyn_cam, d_ppu, vw, vh, 0.0f, base_sz, base_alpha, 1, zoom_depth, bright_boost,
-                               static_cast<float>(r0), static_cast<float>(scale));
+                               static_cast<float>(r0), static_cast<float>(scale), anchor_x_, anchor_y_);
             } else {
                 const float lo_a = additive_glow ? ((dyn_count_ > 400000) ? 0.20f : 0.34f)
                                                  : ((dyn_count_ > 400000) ? 0.65f : 0.85f);
@@ -493,11 +508,11 @@ private:
                         const float ug = std::max(0.0f, u_eased - static_cast<float>(g) * 0.036f);
                         const float fade = (1.0f - static_cast<float>(g) / static_cast<float>(ghosts + 1)) * 0.38f;
                         draw_particles(dyn_vao_, dyn_count_, dyn_cam, d_ppu, vw, vh, ug, base_sz * 0.85f, base_alpha * fade, 0, zoom_depth, bright_boost,
-                                       static_cast<float>(r0), static_cast<float>(scale));
+                                       static_cast<float>(r0), static_cast<float>(scale), anchor_x_, anchor_y_);
                     }
                 }
                 draw_particles(dyn_vao_, dyn_count_, dyn_cam, d_ppu, vw, vh, u_eased, base_sz, base_alpha, 0, zoom_depth, bright_boost,
-                               static_cast<float>(r0), static_cast<float>(scale));
+                               static_cast<float>(r0), static_cast<float>(scale), anchor_x_, anchor_y_);
             }
         }
 
@@ -509,10 +524,10 @@ private:
 
     void draw_particles(GLuint vao, GLsizei count, const Camera2D& cam, double ppu, int vw, int vh,
                         float u, float point_sz, float alpha_scale, int euler_flag, float zoom_depth, float bright_boost,
-                        float r0_lod, float scale_lod) {
+                        float r0_lod, float scale_lod, double anchor_x, double anchor_y) {
         gl_.glUseProgram(part_prog_);
         gl_.glUniform1f(u_part_u_, u);
-        gl_.glUniform2f(u_part_cam_, static_cast<float>(cam.cx), static_cast<float>(cam.cy));
+        gl_.glUniform2f(u_part_cam_, static_cast<float>(cam.cx - anchor_x), static_cast<float>(cam.cy - anchor_y));
         gl_.glUniform1f(u_part_ppu_, static_cast<float>(ppu));
         gl_.glUniform2f(u_part_vp_, static_cast<float>(vw), static_cast<float>(vh));
         gl_.glUniform1f(u_part_size_, point_sz);
@@ -522,13 +537,15 @@ private:
         gl_.glUniform1f(u_part_bright_, bright_boost);
         gl_.glUniform1f(u_part_r0_, r0_lod);
         gl_.glUniform1f(u_part_scale_, scale_lod);
+        gl_.glUniform2f(u_part_anchor_, static_cast<float>(anchor_x), static_cast<float>(anchor_y));
         gl_.glBindVertexArray(vao);
         glDrawArrays(GL_POINTS, 0, count);
     }
 
-    void draw_lines(GLuint vao, GLsizei count, const Camera2D& cam, double ppu, int vw, int vh, float alpha_scale) {
+    void draw_lines(GLuint vao, GLsizei count, const Camera2D& cam, double ppu, int vw, int vh, float alpha_scale,
+                    double anchor_x = 0.0, double anchor_y = 0.0) {
         gl_.glUseProgram(line_prog_);
-        gl_.glUniform2f(u_line_cam_, static_cast<float>(cam.cx), static_cast<float>(cam.cy));
+        gl_.glUniform2f(u_line_cam_, static_cast<float>(cam.cx - anchor_x), static_cast<float>(cam.cy - anchor_y));
         gl_.glUniform1f(u_line_ppu_, static_cast<float>(ppu));
         gl_.glUniform2f(u_line_vp_, static_cast<float>(vw), static_cast<float>(vh));
         gl_.glUniform1f(u_line_alpha_, alpha_scale);
@@ -677,6 +694,7 @@ uniform float uZoomDepth;
 uniform float uBrightBoost;
 uniform float uR0;
 uniform float uScale;
+uniform vec2 uAnchor;
 
 out vec3 vCol;
 out float vAlpha;
@@ -719,15 +737,17 @@ void main() {
             col = min(vec3(1.0), aCol * (0.95 + 0.30 * (uBrightBoost - 1.0)));
         }
     } else {
-        float a0 = length(aPos0);
-        float a1 = length(aPos1);
+        vec2 w0 = aPos0 + uAnchor;
+        vec2 w1 = aPos1 + uAnchor;
+        float a0 = length(w0);
+        float a1 = length(w1);
         if (uU <= 0.0001) {
             p = aPos0;
         } else if (uU >= 0.9999) {
             p = aPos1;
         } else if (a0 > 2.2 && a1 > 2.2) {
-            float th0 = atan(aPos0.y, aPos0.x);
-            float th1 = atan(aPos1.y, aPos1.x);
+            float th0 = atan(w0.y, w0.x);
+            float th1 = atan(w1.y, w1.x);
             float pi = 3.14159265359;
             float dth = mod(th1 - th0 + pi, 2.0 * pi);
             if (dth < 0.0) dth += 2.0 * pi;
@@ -735,7 +755,7 @@ void main() {
             if (abs(abs(dth) - pi) < 0.001) dth = -pi;
             float rr = exp(mix(log(a0), log(a1), uU));
             float th = th0 + uU * dth;
-            p = vec2(rr * cos(th), rr * sin(th));
+            p = vec2(rr * cos(th), rr * sin(th)) - uAnchor;
         } else {
             vec2 d = aPos1 - aPos0;
             if (length(d) >= 0.8) {
@@ -749,8 +769,9 @@ void main() {
         col = min(vec3(1.0), aCol * uBrightBoost);
     }
 
+    vec2 pWorld = p + uAnchor;
     if (uR0 > 0.0001 && lod > 0.5) {
-        float radScale = (length(p) > 2.2) ? (length(p) * 0.45) : uR0;
+        float radScale = (length(pWorld) > 2.2) ? (length(pWorld) * 0.45) : uR0;
         float pxSpacing = radScale * pow(uScale, lod) * uPpu;
         float cullMin = (hot > 0.5) ? 0.25 : 0.55;
         if (pxSpacing < cullMin) {
@@ -847,6 +868,7 @@ void main() {
         u_part_bright_ = gl_.glGetUniformLocation(part_prog_, "uBrightBoost");
         u_part_r0_ = gl_.glGetUniformLocation(part_prog_, "uR0");
         u_part_scale_ = gl_.glGetUniformLocation(part_prog_, "uScale");
+        u_part_anchor_ = gl_.glGetUniformLocation(part_prog_, "uAnchor");
 
         const GLuint lvs = compile_shader(GL_VERTEX_SHADER, line_vs);
         const GLuint lfs = compile_shader(GL_FRAGMENT_SHADER, line_fs);

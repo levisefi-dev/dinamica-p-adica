@@ -36,6 +36,7 @@ uniform float uZoomDepth;
 uniform float uBrightBoost;
 uniform float uR0;
 uniform float uScale;
+uniform vec2 uAnchor;
 
 varying vec3 vCol;
 varying float vAlpha;
@@ -78,15 +79,17 @@ void main() {
             col = min(vec3(1.0), aCol * (0.95 + 0.30 * (uBrightBoost - 1.0)));
         }
     } else {
-        float a0 = length(aPos0);
-        float a1 = length(aPos1);
+        vec2 w0 = aPos0 + uAnchor;
+        vec2 w1 = aPos1 + uAnchor;
+        float a0 = length(w0);
+        float a1 = length(w1);
         if (uU <= 0.0001) {
             p = aPos0;
         } else if (uU >= 0.9999) {
             p = aPos1;
         } else if (a0 > 2.2 && a1 > 2.2) {
-            float th0 = atan(aPos0.y, aPos0.x);
-            float th1 = atan(aPos1.y, aPos1.x);
+            float th0 = atan(w0.y, w0.x);
+            float th1 = atan(w1.y, w1.x);
             float pi = 3.14159265359;
             float dth = mod(th1 - th0 + pi, 2.0 * pi);
             if (dth < 0.0) dth += 2.0 * pi;
@@ -94,7 +97,7 @@ void main() {
             if (abs(abs(dth) - pi) < 0.001) dth = -pi;
             float rr = exp(mix(log(a0), log(a1), uU));
             float th = th0 + uU * dth;
-            p = vec2(rr * cos(th), rr * sin(th));
+            p = vec2(rr * cos(th), rr * sin(th)) - uAnchor;
         } else {
             vec2 d = aPos1 - aPos0;
             if (length(d) >= 0.8) {
@@ -108,8 +111,9 @@ void main() {
         col = min(vec3(1.0), aCol * uBrightBoost);
     }
 
+    vec2 pWorld = p + uAnchor;
     if (uR0 > 0.0001 && lod > 0.5) {
-        float radScale = (length(p) > 2.2) ? (length(p) * 0.45) : uR0;
+        float radScale = (length(pWorld) > 2.2) ? (length(pWorld) * 0.45) : uR0;
         float pxSpacing = radScale * pow(uScale, lod) * uPpu;
         float cullMin = (hot > 0.5) ? 0.25 : 0.55;
         if (pxSpacing < cullMin) {
@@ -269,6 +273,7 @@ void main() {
         uBrightBoost: gl.getUniformLocation(this.partProg, "uBrightBoost"),
         uR0: gl.getUniformLocation(this.partProg, "uR0"),
         uScale: gl.getUniformLocation(this.partProg, "uScale"),
+        uAnchor: gl.getUniformLocation(this.partProg, "uAnchor"),
       };
 
       this.lineProg = createProgram(gl, LINE_VS, LINE_FS, ["aPos", "aCol"]);
@@ -292,6 +297,10 @@ void main() {
       this.layers = { backdrop: true, trails: true, labels: true };
       this.geom = null;
       this.geomInfo = { r0: 0.38, scale: 0.327, limit: 9.05 };
+      this.anchorX = 0.0;
+      this.anchorY = 0.0;
+      this.bgAnchorX = 0.0;
+      this.bgAnchorY = 0.0;
       this.criticalOrbit = null;
       this.showCriticalOrbit = false;
       this.selectedPos = null; // {x, y}
@@ -334,6 +343,16 @@ void main() {
 
     setSelectedPos(pos) {
       this.selectedPos = pos || null;
+    }
+
+    setAnchor(ax, ay) {
+      this.anchorX = Number(ax) || 0.0;
+      this.anchorY = Number(ay) || 0.0;
+    }
+
+    setBackdropAnchor(ax, ay) {
+      this.bgAnchorX = Number(ax) || 0.0;
+      this.bgAnchorY = Number(ay) || 0.0;
     }
 
     setCriticalOrbit(critEmb, show) {
@@ -415,22 +434,24 @@ void main() {
 
     zoomAtScreen(sx, sy, factor) {
       const before = this.screenToWorld(sx, sy);
-      this.cam.zoom = Math.max(0.002, Math.min(50000.0, this.cam.zoom * factor));
+      this.cam.zoom = Math.max(0.002, Math.min(10000000.0, this.cam.zoom * factor));
       const ppu = this.pixelsPerUnit();
       this.cam.cx = before.x - (sx - this.width * 0.5) / ppu;
       this.cam.cy = before.y + (sy - this.height * 0.5) / ppu;
     }
 
-    _drawLines(vbo, count, alphaScale) {
+    _drawLines(vbo, count, alphaScale, anchorX, anchorY) {
       const gl = this.gl;
       const stride = 24;
+      const ax = anchorX || 0.0;
+      const ay = anchorY || 0.0;
       gl.useProgram(this.lineProg);
       gl.bindBuffer(gl.ARRAY_BUFFER, vbo);
       gl.enableVertexAttribArray(0);
       gl.vertexAttribPointer(0, 2, gl.FLOAT, false, stride, 0);
       gl.enableVertexAttribArray(1);
       gl.vertexAttribPointer(1, 4, gl.FLOAT, false, stride, 8);
-      gl.uniform2f(this.uLine.uCam, this.cam.cx, this.cam.cy);
+      gl.uniform2f(this.uLine.uCam, this.cam.cx - ax, this.cam.cy - ay);
       gl.uniform1f(this.uLine.uPpu, this.pixelsPerUnit() * this.dpr);
       gl.uniform2f(this.uLine.uVp, this.canvas.width, this.canvas.height);
       gl.uniform1f(this.uLine.uAlphaScale, alphaScale);
@@ -451,7 +472,7 @@ void main() {
       gl.enableVertexAttribArray(3);
       gl.vertexAttribPointer(3, 1, gl.FLOAT, false, stride, 28);
       gl.uniform1f(this.uPart.uU, u);
-      gl.uniform2f(this.uPart.uCam, this.cam.cx, this.cam.cy);
+      gl.uniform2f(this.uPart.uCam, this.cam.cx - this.anchorX, this.cam.cy - this.anchorY);
       gl.uniform1f(this.uPart.uPpu, this.pixelsPerUnit() * this.dpr);
       gl.uniform2f(this.uPart.uVp, this.canvas.width, this.canvas.height);
       gl.uniform1f(this.uPart.uPointSize, pointSz * this.dpr);
@@ -461,6 +482,7 @@ void main() {
       gl.uniform1f(this.uPart.uBrightBoost, brightBoost);
       gl.uniform1f(this.uPart.uR0, this.geomInfo.r0);
       gl.uniform1f(this.uPart.uScale, this.geomInfo.scale);
+      gl.uniform2f(this.uPart.uAnchor, this.anchorX, this.anchorY);
       gl.drawArrays(gl.POINTS, 0, this.dynCount);
     }
 
@@ -538,7 +560,7 @@ void main() {
 
       gl.blendFunc(gl.SRC_ALPHA, gl.ONE_MINUS_SRC_ALPHA);
       if (this.layers.backdrop && this.bgCount > 0) {
-        this._drawLines(this.bgVbo, this.bgCount, 1.0);
+        this._drawLines(this.bgVbo, this.bgCount, 1.0, this.bgAnchorX, this.bgAnchorY);
       }
 
       if (this.dynCount > 0) {
@@ -574,7 +596,7 @@ void main() {
 
       if (this.showCriticalOrbit && this.critCount > 0) {
         gl.blendFunc(gl.SRC_ALPHA, gl.ONE_MINUS_SRC_ALPHA);
-        this._drawLines(this.critVbo, this.critCount, 1.0);
+        this._drawLines(this.critVbo, this.critCount, 1.0, 0.0, 0.0);
       }
 
       this._renderOverlay();

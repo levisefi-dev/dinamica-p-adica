@@ -402,6 +402,37 @@ int main() {
         }
         assert(has_ret4_d5);
 
+        // (x) Muestreo BFS adaptativo al viewport (zoom infinito + capas exteriores inf)
+        {
+            const std::size_t budget = 12000;
+            std::vector<qp::BackdropCircle> bg_vp;
+            // Zoom 500x sobre z = 1 (ppu alto)
+            qp::Viewport2D v_deep{1.0, 0.0, 22000.0, 1000, 800};
+            auto b_deep = qp::sample_viewport_balls_parallel(g5, v_deep, budget, qp::ColorScheme::Sectors, false, pool, &bg_vp);
+            assert(b_deep.size() > 500 && b_deep.size() <= budget);
+            assert(b_deep.max_depth_reached >= 7);
+            for (std::size_t i = 0; i < b_deep.size(); ++i) {
+                assert(std::hypot(b_deep.re0_d[i] - 1.0, b_deep.im0_d[i]) < 0.25);
+            }
+
+            // Zoom exterior amplio (ppu = 3.0, cubre [-200, 200])
+            qp::Viewport2D v_wide{0.0, 0.0, 3.0, 1200, 900};
+            auto b_wide = qp::sample_viewport_balls_parallel(g5, v_wide, budget, qp::ColorScheme::Sectors, false, pool, &bg_vp);
+            assert(b_wide.size() > 500 && b_wide.size() <= budget);
+            bool seen_inf_lv[5]{};
+            for (std::size_t i = 0; i < b_wide.size(); ++i) {
+                if (b_wide.region0[i] == 2) {
+                    const qp::u64 w = g5.inverse_value(b_wide.x[i], b_wide.y[i]);
+                    const int vw = qp::vp_u64(w, g5.p_u64, g5.prec);
+                    if (vw >= 1 && vw <= 4) seen_inf_lv[vw] = true;
+                }
+            }
+            assert(seen_inf_lv[1] && seen_inf_lv[2] && seen_inf_lv[3] && seen_inf_lv[4]);
+            assert(!bg_vp.empty());
+            std::cout << "[viewport] Zoom 500x (niv=" << b_deep.max_depth_reached << ", pts=" << b_deep.size()
+                      << ") + Zoom exterior (capas 1/p..1/p^4, bg=" << bg_vp.size() << ") OK\n";
+        }
+
         std::cout << "[eulerian] Newton p=5 (2 basins + multiescala), Newton cubico p=7 (3 basins), Basilica p=5, "
                   << "Mandel z^2+4905475 (acum vs dren + 320 it. ret>=4), Mala reduccion y Cantor (max_tau="
                   << cantor_max_tau << ", repulsor tau=" << e_fix.step_metric[0] << "/" << g5.prec << ") OK\n";

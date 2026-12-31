@@ -7,6 +7,7 @@
 #include <cmath>
 #include <cstdint>
 #include <functional>
+#include <queue>
 #include <sstream>
 #include <stdexcept>
 #include <string>
@@ -279,10 +280,26 @@ struct EmbedResult {
     uint8_t region = 0; // 0 = center, 1 = unit, 2 = inf
 };
 
+struct EmbedResultD {
+    double re = 0.0;
+    double im = 0.0;
+    double r = 0.0;
+    uint8_t at_inf = 0;
+    uint8_t region = 0;
+};
+
 struct BackdropCircle {
-    float cx, cy, r;
+    double cx, cy, r;
     Rgb rgb;
     int layer; // 0 = center, 1 = unit, 2 = inf
+};
+
+struct Viewport2D {
+    double cx = 0.0;
+    double cy = 0.0;
+    double ppu = 50.0;
+    int vw = 1000;
+    int vh = 800;
 };
 
 struct PadicGeometry {
@@ -379,7 +396,7 @@ struct PadicGeometry {
         return teich_im[r];
     }
 
-    EmbedResult embed_point(u64 x, u64 y, int depth_override = -1) const {
+    EmbedResultD embed_point_d(u64 x, u64 y, int depth_override = -1) const {
         const int depth = (depth_override > 0) ? depth_override : embed_depth;
         const int region = classify_region(x, y);
         const double anchor_r = 220.0 * limit;
@@ -393,7 +410,8 @@ struct PadicGeometry {
             double re = (region == 1) ? teich_re_bal(d0) : 0.0;
             double im = (region == 1) ? teich_im_bal(d0) : 0.0;
             double r = r0;
-            for (int i = 1; i <= depth; ++i) {
+            const int eff_d = std::min(depth, prec - 1);
+            for (int i = 1; i <= eff_d; ++i) {
                 const double r_sub = r * scale;
                 const double rho = r_sub * factor;
                 const int rem = static_cast<int>(cur % p_u64);
@@ -405,19 +423,20 @@ struct PadicGeometry {
                 }
                 r = r_sub;
             }
-            return {static_cast<float>(re), static_cast<float>(im), static_cast<float>(r), 0, static_cast<uint8_t>(region)};
+            return {re, im, r, 0, static_cast<uint8_t>(region)};
         }
 
         // region == 2 (bosque ∞)
         const u64 w = inverse_value(x, y);
         if (w == 0) {
-            return {static_cast<float>(anchor_r), 0.0f, 0.0f, 1, 2};
+            return {anchor_r, 0.0, 0.0, 1, 2};
         }
         u64 cur = w / p_u64; // primer dígito es 0 porque p | w
         double zw_re = 0.0;
         double zw_im = 0.0;
         double rw = r0;
-        for (int i = 1; i <= depth; ++i) {
+        const int eff_d = std::min(depth, prec - 1);
+        for (int i = 1; i <= eff_d; ++i) {
             const double r_sub = rw * scale;
             const double rho = r_sub * factor;
             const int rem = static_cast<int>(cur % p_u64);
@@ -430,8 +449,8 @@ struct PadicGeometry {
             rw = r_sub;
         }
         const double n2 = zw_re * zw_re + zw_im * zw_im;
-        if (n2 < 1e-18) {
-            return {static_cast<float>(anchor_r), 0.0f, 0.0f, 1, 2};
+        if (n2 < 1e-30) {
+            return {anchor_r, 0.0, 0.0, 1, 2};
         }
         const double inv_re = zw_re / n2;
         const double inv_im = -zw_im / n2;
@@ -439,9 +458,14 @@ struct PadicGeometry {
         const double abs_inv = std::hypot(inv_re, inv_im);
         if (abs_inv > 250.0 * limit) {
             const double s = anchor_r / abs_inv;
-            return {static_cast<float>(inv_re * s), static_cast<float>(inv_im * s), 0.0f, 1, 2};
+            return {inv_re * s, inv_im * s, 0.0, 1, 2};
         }
-        return {static_cast<float>(inv_re), static_cast<float>(inv_im), static_cast<float>(r_inv), 0, 2};
+        return {inv_re, inv_im, r_inv, 0, 2};
+    }
+
+    EmbedResult embed_point(u64 x, u64 y, int depth_override = -1) const {
+        const EmbedResultD ed = embed_point_d(x, y, depth_override);
+        return {static_cast<float>(ed.re), static_cast<float>(ed.im), static_cast<float>(ed.r), ed.at_inf, ed.region};
     }
 
     std::string format_padic(u64 x, u64 y, int n_digits = 5) const {
@@ -482,6 +506,8 @@ struct BallInitData {
     std::vector<u64> y;
     std::vector<float> re0;
     std::vector<float> im0;
+    std::vector<double> re0_d;
+    std::vector<double> im0_d;
     std::vector<uint8_t> at_inf0;
     std::vector<float> r;
     std::vector<float> g;
@@ -490,6 +516,7 @@ struct BallInitData {
     std::vector<int8_t> sector_idx;
     std::vector<float> color_v;
     std::vector<uint8_t> lod_level;
+    int max_depth_reached = 0;
     std::size_t size() const noexcept { return x.size(); }
 };
 
@@ -497,9 +524,10 @@ struct OrbitData {
     std::size_t n_pts = 0;
     int n_iters = 0;
     int steps = 0;
-    // Layout [step * n_pts + idx]
-    std::vector<float> pos_re;
-    std::vector<float> pos_im;
+    int embed_depth_used = 12;
+    // Layout [step * n_pts + idx] en double para zoom profundo con ancla relativa
+    std::vector<double> pos_re;
+    std::vector<double> pos_im;
     std::vector<uint8_t> at_inf;
     // Estado homogéneo normalizado exacto en el último paso (n_iters) para extensión incremental
     std::vector<u64> last_x;
@@ -577,6 +605,8 @@ inline BallInitData sample_initial_balls_depth(
     out.y.resize(total);
     out.re0.resize(total);
     out.im0.resize(total);
+    out.re0_d.resize(total);
+    out.im0_d.resize(total);
     out.at_inf0.resize(total);
     out.r.resize(total);
     out.g.resize(total);
@@ -651,9 +681,11 @@ inline BallInitData sample_initial_balls_depth(
                     out.x[idx] = val;
                     out.y[idx] = 1;
                 }
-                const EmbedResult e0 = geom.embed_point(out.x[idx], out.y[idx]);
-                out.re0[idx] = e0.re;
-                out.im0[idx] = e0.im;
+                const EmbedResultD e0 = geom.embed_point_d(out.x[idx], out.y[idx]);
+                out.re0_d[idx] = e0.re;
+                out.im0_d[idx] = e0.im;
+                out.re0[idx] = static_cast<float>(e0.re);
+                out.im0[idx] = static_cast<float>(e0.im);
                 out.at_inf0[idx] = e0.at_inf;
                 out.r[idx] = c.r;
                 out.g[idx] = c.g;
@@ -665,6 +697,7 @@ inline BallInitData sample_initial_balls_depth(
             }
         }
     });
+    out.max_depth_reached = d1 + 1;
 
     return out;
 }
@@ -676,6 +709,302 @@ inline BallInitData sample_initial_balls_parallel(
     ThreadPool& pool
 ) {
     return sample_initial_balls_depth(geom, sample_depth_for(geom.p, tier), scheme, pool);
+}
+
+// Muestreo fractal adaptativo al viewport (BFS con cola de prioridad ordenada por radio en pantalla).
+// Solo subdivide los discos visibles y expande nuevas capas en inf (1/p, 1/p^2, ...) al alejarse.
+inline BallInitData sample_viewport_balls_parallel(
+    const PadicGeometry& geom,
+    const Viewport2D& view,
+    std::size_t budget,
+    ColorScheme scheme,
+    bool include_global_context,
+    ThreadPool& pool,
+    std::vector<BackdropCircle>* out_backdrop = nullptr
+) {
+    struct Node {
+        u64 val = 0;
+        double cx = 0.0, cy = 0.0, r = 0.0; // en plano Z_p o plano w (si region == 2)
+        double wx = 0.0, wy = 0.0, wr = 0.0; // círculo acotador exacto en plano mundo z
+        float v_a = 0.0f, v_b = 1.0f;
+        int next_pow = 1;
+        uint8_t region = 0;       // 0=center, 1=unit, 2=inf
+        int8_t sector = -1;
+        uint8_t is_inv_origin = 0;
+        double prio = 0.0;
+    };
+    struct NodeCmp {
+        bool operator()(const Node& a, const Node& b) const noexcept {
+            return a.prio < b.prio;
+        }
+    };
+
+    const int p = geom.p;
+    const u64 mod = geom.mod;
+    const double ppu = std::max(view.ppu, 1e-6);
+    const double half_w = (static_cast<double>(view.vw) * 0.5) / ppu;
+    const double half_h = (static_cast<double>(view.vh) * 0.5) / ppu;
+    const double pad_x = half_w * 0.25;
+    const double pad_y = half_h * 0.25;
+    const double xmin = view.cx - half_w - pad_x;
+    const double xmax = view.cx + half_w + pad_x;
+    const double ymin = view.cy - half_h - pad_y;
+    const double ymax = view.cy + half_h + pad_y;
+    const double max_world_r = std::max({
+        std::hypot(xmin, ymin), std::hypot(xmax, ymin),
+        std::hypot(xmin, ymax), std::hypot(xmax, ymax)
+    });
+    const double max_bg_px = static_cast<double>(std::max(view.vw, view.vh)) * 1.8;
+    const int max_depth = std::max(4, geom.prec - 2);
+    const double inf_cap_r = 240.0 * geom.limit;
+
+    auto intersects_view = [&](double wx, double wy, double wr) noexcept -> bool {
+        return !(wx + wr < xmin || wx - wr > xmax || wy + wr < ymin || wy - wr > ymax);
+    };
+
+    auto make_inv_circle = [&](double cx, double cy, double r, double& ox, double& oy, double& orad) noexcept -> bool {
+        const double d2 = cx * cx + cy * cy;
+        const double denom = d2 - r * r;
+        if (std::abs(denom) <= 1e-30) return false;
+        ox = cx / denom;
+        oy = -cy / denom;
+        orad = std::abs(r / denom);
+        return std::isfinite(ox) && std::isfinite(oy) && std::isfinite(orad);
+    };
+
+    if (out_backdrop) out_backdrop->clear();
+
+    std::priority_queue<Node, std::vector<Node>, NodeCmp> heap;
+    std::vector<Node> final_leaves;
+    final_leaves.reserve(budget + 1024);
+
+    auto push_root_zp = [&](u64 val, double cx, double cy, uint8_t reg, int8_t sec) {
+        if (!intersects_view(cx, cy, geom.r0)) return;
+        Node n{};
+        n.val = val; n.cx = cx; n.cy = cy; n.r = geom.r0;
+        n.wx = cx; n.wy = cy; n.wr = geom.r0;
+        n.v_a = 0.0f; n.v_b = 1.0f;
+        n.next_pow = 1; n.region = reg; n.sector = sec; n.is_inv_origin = 0;
+        n.prio = geom.r0 * ppu;
+        heap.push(n);
+    };
+
+    push_root_zp(0, 0.0, 0.0, 0, -1);
+    for (int k = 0; k < p - 1; ++k) {
+        const int d = geom.residue_order[k];
+        push_root_zp(norm_mod_i128(d, mod), geom.teich_re_bal(d), geom.teich_im_bal(d), 1, static_cast<int8_t>(k));
+    }
+
+    // Nodo generador de capas en inf (1/p, 1/p^2, 1/p^3, ...) bajo demanda
+    {
+        Node inf_root{};
+        inf_root.val = 0; inf_root.cx = 0.0; inf_root.cy = 0.0; inf_root.r = geom.r0;
+        inf_root.wx = 0.0; inf_root.wy = 0.0; inf_root.wr = inf_cap_r;
+        inf_root.v_a = 0.0f; inf_root.v_b = 1.0f;
+        inf_root.next_pow = 1; inf_root.region = 2; inf_root.sector = -1; inf_root.is_inv_origin = 1;
+        inf_root.prio = 1e30;
+        heap.push(inf_root);
+    }
+
+    const std::size_t main_budget = include_global_context ? (budget * 82 / 100) : budget;
+    int max_next_pow = 1;
+
+    while (!heap.empty()) {
+        const Node cur = heap.top();
+        const std::size_t active = heap.size() + final_leaves.size();
+        if (active + static_cast<std::size_t>(p - 1) > main_budget) break;
+        heap.pop();
+
+        if (cur.is_inv_origin) {
+            const int lv = cur.next_pow;
+            if (lv >= max_depth) continue;
+            const double r_sub = cur.r * geom.scale;
+            const double rho = r_sub * geom.factor;
+            const float mid = 0.5f * (cur.v_a + cur.v_b);
+            const float sub_step = (cur.v_b - mid) / static_cast<float>(p - 1);
+            const u64 p_layer = geom.pow_p[std::min(lv, geom.prec)];
+
+            for (int k = 0; k < p - 1; ++k) {
+                const int d_bal = geom.residue_order[k];
+                const double ncx = cur.cx + rho * geom.teich_re_bal(d_bal);
+                const double ncy = cur.cy + rho * geom.teich_im_bal(d_bal);
+                double icx = 0.0, icy = 0.0, ir = 0.0;
+                if (!make_inv_circle(ncx, ncy, r_sub, icx, icy, ir)) continue;
+                if (std::hypot(icx, icy) - ir > inf_cap_r) continue;
+                if (!intersects_view(icx, icy, ir)) continue;
+
+                Node ch{};
+                ch.val = mul_mod(norm_mod_i128(d_bal, mod), p_layer, mod);
+                ch.cx = ncx; ch.cy = ncy; ch.r = r_sub;
+                ch.wx = icx; ch.wy = icy; ch.wr = ir;
+                ch.v_a = mid + static_cast<float>(k) * sub_step;
+                ch.v_b = ch.v_a + sub_step;
+                ch.next_pow = lv + 1;
+                ch.region = 2; ch.sector = static_cast<int8_t>(k); ch.is_inv_origin = 0;
+                const double sr = ir * ppu;
+                ch.prio = sr;
+                if (ch.next_pow > max_next_pow) max_next_pow = ch.next_pow;
+                if (sr > 1.05 && ch.next_pow + 1 < max_depth) heap.push(ch);
+                else final_leaves.push_back(ch);
+            }
+
+            // Continuar hacia la siguiente capa exterior 1/p^{lv+1} solo si alcanza el viewport
+            const double next_rho = r_sub * geom.scale * geom.factor;
+            if (lv + 1 < max_depth && next_rho > 1e-18) {
+                const double approx_layer_r = 1.0 / next_rho;
+                if (approx_layer_r <= std::min(max_world_r * 1.55, inf_cap_r)) {
+                    Node nxt{};
+                    nxt.cx = 0.0; nxt.cy = 0.0; nxt.r = r_sub;
+                    nxt.wx = 0.0; nxt.wy = 0.0; nxt.wr = inf_cap_r;
+                    nxt.v_a = cur.v_a; nxt.v_b = mid;
+                    nxt.next_pow = lv + 1;
+                    nxt.region = 2; nxt.sector = -1; nxt.is_inv_origin = 1;
+                    nxt.prio = 1e30 - static_cast<double>(lv);
+                    heap.push(nxt);
+                }
+            }
+            continue;
+        }
+
+        const double cur_sr = cur.wr * ppu;
+        if (out_backdrop && cur_sr >= 2.5 && cur_sr <= max_bg_px) {
+            const float mid_v = 0.5f * (cur.v_a + cur.v_b);
+            const Rgb rgb = color_for_ball(scheme, cur.region, cur.sector, p, 0.35f + 0.65f * mid_v);
+            out_backdrop->push_back({cur.wx, cur.wy, cur.wr, rgb, cur.region});
+        }
+
+        if (cur.next_pow >= max_depth || cur_sr <= 1.05) {
+            final_leaves.push_back(cur);
+            continue;
+        }
+
+        const double r_sub = cur.r * geom.scale;
+        const double rho = r_sub * geom.factor;
+        const float mid = 0.5f * (cur.v_a + cur.v_b);
+        const float sub_step = (cur.v_b - mid) / static_cast<float>(p - 1);
+        const u64 step_p = geom.pow_p[std::min(cur.next_pow, geom.prec)];
+        int added = 0;
+
+        for (int branch = 0; branch < p; ++branch) {
+            const int d = geom.digits_all[branch];
+            const double ncx = (d == 0) ? cur.cx : (cur.cx + rho * geom.teich_re_bal(d));
+            const double ncy = (d == 0) ? cur.cy : (cur.cy + rho * geom.teich_im_bal(d));
+            double wx = ncx, wy = ncy, wr = r_sub;
+            if (cur.region == 2) {
+                if (!make_inv_circle(ncx, ncy, r_sub, wx, wy, wr)) continue;
+            }
+            if (!intersects_view(wx, wy, wr)) continue;
+
+            u64 nval = cur.val;
+            if (d != 0 && cur.next_pow <= geom.prec) {
+                nval = (d > 0) ? add_mod(cur.val, mul_mod(static_cast<u64>(d), step_p, mod), mod)
+                               : sub_mod(cur.val, mul_mod(static_cast<u64>(-d), step_p, mod), mod);
+            }
+            Node ch{};
+            ch.val = nval; ch.cx = ncx; ch.cy = ncy; ch.r = r_sub;
+            ch.wx = wx; ch.wy = wy; ch.wr = wr;
+            if (branch == 0) {
+                ch.v_a = cur.v_a; ch.v_b = mid;
+            } else {
+                ch.v_a = mid + static_cast<float>(branch - 1) * sub_step;
+                ch.v_b = ch.v_a + sub_step;
+            }
+            ch.next_pow = cur.next_pow + 1;
+            ch.region = cur.region; ch.sector = cur.sector; ch.is_inv_origin = 0;
+            const double sr = wr * ppu;
+            ch.prio = sr;
+            if (ch.next_pow > max_next_pow) max_next_pow = ch.next_pow;
+            if (sr > 1.05 && ch.next_pow < max_depth) heap.push(ch);
+            else final_leaves.push_back(ch);
+            ++added;
+        }
+        (void)added;
+    }
+
+    // Volcar nodos restantes (omitir is_inv_origin)
+    final_leaves.reserve(final_leaves.size() + heap.size());
+    while (!heap.empty()) {
+        const Node n = heap.top();
+        heap.pop();
+        if (!n.is_inv_origin) final_leaves.push_back(n);
+    }
+
+    // Contexto global ligero (solo modo Lagrangiano) para que órbitas que entren al viewport sigan presentes
+    if (include_global_context) {
+        const std::size_t ctx_budget = budget > final_leaves.size() ? (budget - final_leaves.size()) : 0;
+        if (ctx_budget > 50) {
+            int ctx_d = 1;
+            const std::size_t disks = static_cast<std::size_t>(2 * p - 1);
+            while (ctx_d < 4) {
+                std::size_t next_cnt = disks;
+                for (int i = 0; i < ctx_d + 1; ++i) next_cnt *= static_cast<std::size_t>(p);
+                if (next_cnt > ctx_budget) break;
+                ++ctx_d;
+            }
+            auto ctx = sample_initial_balls_depth(geom, ctx_d, scheme, pool);
+            for (std::size_t i = 0; i < ctx.size(); ++i) {
+                if (final_leaves.size() >= budget) break;
+                Node cn{};
+                cn.val = (ctx.region0[i] == 2) ? ctx.y[i] : ctx.x[i];
+                cn.wx = ctx.re0_d[i];
+                cn.wy = ctx.im0_d[i];
+                cn.wr = 0.0;
+                cn.v_a = ctx.color_v[i];
+                cn.v_b = ctx.color_v[i];
+                cn.next_pow = ctx_d + 1;
+                cn.region = ctx.region0[i];
+                cn.sector = ctx.sector_idx[i];
+                cn.is_inv_origin = 0;
+                final_leaves.push_back(cn);
+            }
+        }
+    }
+
+    const std::size_t total = final_leaves.size();
+    BallInitData out;
+    out.x.resize(total);
+    out.y.resize(total);
+    out.re0.resize(total);
+    out.im0.resize(total);
+    out.re0_d.resize(total);
+    out.im0_d.resize(total);
+    out.at_inf0.resize(total);
+    out.r.resize(total);
+    out.g.resize(total);
+    out.b.resize(total);
+    out.region0.resize(total);
+    out.sector_idx.resize(total);
+    out.color_v.resize(total);
+    out.lod_level.assign(total, 0);
+    out.max_depth_reached = max_next_pow;
+
+    pool.parallel_for_range(total, [&](std::size_t b, std::size_t e) {
+        for (std::size_t i = b; i < e; ++i) {
+            const Node& nd = final_leaves[i];
+            if (nd.region == 2) {
+                out.x[i] = 1;
+                out.y[i] = nd.val;
+            } else {
+                out.x[i] = nd.val;
+                out.y[i] = 1;
+            }
+            out.re0_d[i] = nd.wx;
+            out.im0_d[i] = nd.wy;
+            out.re0[i] = static_cast<float>(nd.wx);
+            out.im0[i] = static_cast<float>(nd.wy);
+            out.at_inf0[i] = 0;
+            const float v_col = 0.5f * (nd.v_a + nd.v_b);
+            const Rgb c = color_for_ball(scheme, nd.region, nd.sector, p, v_col);
+            out.r[i] = c.r;
+            out.g[i] = c.g;
+            out.b[i] = c.b;
+            out.region0[i] = nd.region;
+            out.sector_idx[i] = nd.sector;
+            out.color_v[i] = v_col;
+        }
+    });
+
+    return out;
 }
 
 inline void recolor_balls_parallel(BallInitData& balls, const PadicGeometry& geom, ColorScheme scheme, ThreadPool& pool) {
@@ -714,6 +1043,8 @@ inline OrbitData compute_orbits_parallel(
     const u64 mod = geom.mod;
     const int prec = geom.prec;
     const std::size_t n_pts = out.n_pts;
+    const int eff_depth = std::min(prec - 1, std::max(geom.embed_depth, balls.max_depth_reached + 2));
+    out.embed_depth_used = eff_depth;
 
     // Cada hilo avanza la órbita completa de su bloque de bolas (100% en registros/L1 cache)
     pool.parallel_for_range(n_pts, [&](std::size_t b, std::size_t e) {
@@ -724,11 +1055,11 @@ inline OrbitData compute_orbits_parallel(
             for (int s = 0; s <= n_iters; ++s) {
                 const std::size_t slot = static_cast<std::size_t>(s) * n_pts + i;
                 if (s == 0) {
-                    out.pos_re[slot] = balls.re0[i];
-                    out.pos_im[slot] = balls.im0[i];
+                    out.pos_re[slot] = balls.re0_d[i];
+                    out.pos_im[slot] = balls.im0_d[i];
                     out.at_inf[slot] = balls.at_inf0[i];
                 } else {
-                    const EmbedResult emb = geom.embed_point(cx, cy);
+                    const EmbedResultD emb = geom.embed_point_d(cx, cy, eff_depth);
                     out.pos_re[slot] = emb.re;
                     out.pos_im[slot] = emb.im;
                     out.at_inf[slot] = emb.at_inf;
@@ -778,7 +1109,7 @@ inline void extend_orbits_one_step_parallel(
             normalize_homogeneous(nx, ny, p_u64, mod, prec);
             orbits.last_x[i] = nx;
             orbits.last_y[i] = ny;
-            const EmbedResult emb = geom.embed_point(nx, ny);
+            const EmbedResultD emb = geom.embed_point_d(nx, ny, orbits.embed_depth_used);
             orbits.pos_re[new_off + i] = emb.re;
             orbits.pos_im[new_off + i] = emb.im;
             orbits.at_inf[new_off + i] = emb.at_inf;
@@ -808,7 +1139,7 @@ inline std::vector<BackdropCircle> generate_backdrop_circles(
         const Rgb rgb = color_for_ball(scheme, layer, lobe, geom.p, 0.35f + 0.65f * mid);
 
         if (!invert) {
-            out.push_back({static_cast<float>(cx), static_cast<float>(cy), static_cast<float>(r_sub), rgb, layer});
+            out.push_back({cx, cy, r_sub, rgb, layer});
         } else {
             const double d2 = cx * cx + cy * cy;
             const double denom = d2 - r_sub * r_sub;
@@ -817,7 +1148,7 @@ inline std::vector<BackdropCircle> generate_backdrop_circles(
                 const double icy = -cy / denom;
                 const double ir = std::abs(r_sub / denom);
                 if (ir < 250.0 && std::abs(std::hypot(icx, icy) - ir) < max_r) {
-                    out.push_back({static_cast<float>(icx), static_cast<float>(icy), static_cast<float>(ir), rgb, layer});
+                    out.push_back({icx, icy, ir, rgb, layer});
                 }
             }
         }

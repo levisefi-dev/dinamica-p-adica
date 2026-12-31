@@ -148,6 +148,9 @@
     wasm: null,
     wasmPts: 0,
     wasmPrec: 26,
+    wasmVpDepth: 4,
+    anchorX: 0.0,
+    anchorY: 0.0,
     wasmUploadedStep: -1,
     wasmSelectedIdx: -1,
     wasmEulerStats: null,
@@ -302,6 +305,46 @@
     }
   }
 
+  function wasmRefreshViewport(resetTime) {
+    if (!state.useWasm || !state.geom || !renderer) return;
+    const W = state.wasm;
+    const dId = DENSITY_TO_ID[state.density] !== undefined ? DENSITY_TO_ID[state.density] : 1;
+    const sId = SCHEME_TO_ID[state.colorScheme] !== undefined ? SCHEME_TO_ID[state.colorScheme] : 0;
+    const includeGlobal = state.viewMode === 0 ? 1 : 0;
+    const count = W.ccall(
+      "qp_init_viewport",
+      "number",
+      ["number", "number", "number", "number", "number", "number", "number", "number", "number"],
+      [state.p, dId, sId, renderer.cam.cx, renderer.cam.cy, renderer.pixelsPerUnit(), renderer.width, renderer.height, includeGlobal]
+    );
+    const aPtr = W._malloc(16);
+    W.ccall("qp_get_anchor", null, ["number"], [aPtr]);
+    const aArr = new Float64Array(W.HEAPF64.buffer, aPtr, 2);
+    state.anchorX = aArr[0];
+    state.anchorY = aArr[1];
+    W._free(aPtr);
+
+    state.wasmPts = count;
+    state.wasmVpDepth = W.ccall("qp_get_viewport_depth", "number", [], []);
+    state.wasmUploadedStep = -1;
+    renderer.setAnchor(state.anchorX, state.anchorY);
+    renderer.setBackdropAnchor(state.anchorX, state.anchorY);
+    wasmUploadBackdrop();
+
+    if (state.mode === "mandelbrot") recomputeMandelDynamics(Boolean(resetTime));
+    else recomputeDynamics(Boolean(resetTime));
+  }
+
+  let dynVpTimer = null;
+  function scheduleDynamicsViewportRefresh() {
+    if (!state.useWasm) return;
+    if (dynVpTimer) clearTimeout(dynVpTimer);
+    dynVpTimer = setTimeout(() => {
+      dynVpTimer = null;
+      wasmRefreshViewport(false);
+    }, 110);
+  }
+
   function wasmInitGeometry(p) {
     const W = state.wasm;
     const dId = DENSITY_TO_ID[state.density] !== undefined ? DENSITY_TO_ID[state.density] : 1;
@@ -318,9 +361,13 @@
 
     state.wasmPts = count;
     state.wasmPrec = prec;
+    state.anchorX = 0.0;
+    state.anchorY = 0.0;
     state.wasmUploadedStep = -1;
     state.wasmSelectedIdx = -1;
     renderer.setGeom(state.geom, r0, scale, limit);
+    renderer.setAnchor(0.0, 0.0);
+    renderer.setBackdropAnchor(0.0, 0.0);
     renderer.setSelectedPos(null);
     wasmUploadBackdrop();
   }
@@ -376,6 +423,7 @@
       wasmInitGeometry(p);
       renderer.resetCamera("all");
       state.backdrop = generateBackdropCircles(state.geom, undefined, state.colorScheme);
+      wasmRefreshViewport(true);
     } else {
       state.backdrop = generateBackdropCircles(state.geom, undefined, state.colorScheme);
       state.balls = sampleInitialBalls(state.geom, {
@@ -779,16 +827,16 @@
       btns[i].classList.toggle("active", btns[i].dataset.density === density);
     }
     if (state.useWasm) {
-      wasmInitGeometry(state.p);
+      wasmRefreshViewport(false);
     } else {
       state.balls = sampleInitialBalls(state.geom, {
         density: state.density,
         colorScheme: state.colorScheme,
       });
       renderer.setData(state.geom, state.backdrop, state.balls, null);
+      if (state.mode === "mandelbrot") recomputeMandelDynamics(false);
+      else recomputeDynamics(false);
     }
-    if (state.mode === "mandelbrot") recomputeMandelDynamics(false);
-    else recomputeDynamics(false);
   }
 
   function applyPreset(presetId) {
@@ -852,7 +900,7 @@
       el.hudIter.textContent = "Cuencas (" + state.eulerIters + " it.)";
       el.hudIterSub.textContent =
         nPts.toLocaleString("es-MX") +
-        " pts · Acum " + pAcc + "% · Atr " + st.distinctAttrBasins +
+        " pts · niv " + state.wasmVpDepth + " · Acum " + pAcc + "% · Atr " + st.distinctAttrBasins +
         " · " + state.computeMs.toFixed(0) + " ms";
     } else if (state.useWasm && state.viewMode === 2 && state.wasmEulerStats) {
       const st = state.wasmEulerStats;
@@ -861,13 +909,14 @@
       el.hudIter.textContent = "Escape (" + state.eulerIters + " it.)";
       el.hudIterSub.textContent =
         nPts.toLocaleString("es-MX") +
-        " pts · Esc " + pEsc + "% · max τ=" + st.maxEscapeStep +
+        " pts · niv " + state.wasmVpDepth + " · Esc " + pEsc + "% · max τ=" + st.maxEscapeStep +
         " · " + state.computeMs.toFixed(0) + " ms";
     } else {
       el.hudIter.textContent = "n = " + state.t.toFixed(2);
       el.hudIterSub.textContent =
         nPts.toLocaleString("es-MX") +
-        " pts · mod p" + toSup(prec) + " · " + state.computeMs.toFixed(0) + " ms";
+        " pts · niv " + (state.useWasm ? state.wasmVpDepth : "—") +
+        " · " + state.computeMs.toFixed(0) + " ms";
     }
     el.timeSlider.value = String(state.t);
     el.timeVal.textContent = state.t.toFixed(2) + " / " + state.nIters;
@@ -1271,8 +1320,14 @@
     refreshMandelbrotViewport();
   });
 
-  el.btnCamAll.addEventListener("click", () => renderer.resetCamera("all"));
-  el.btnCamZp.addEventListener("click", () => renderer.resetCamera("zp"));
+  el.btnCamAll.addEventListener("click", () => {
+    renderer.resetCamera("all");
+    scheduleDynamicsViewportRefresh();
+  });
+  el.btnCamZp.addEventListener("click", () => {
+    renderer.resetCamera("zp");
+    scheduleDynamicsViewportRefresh();
+  });
   el.btnExportPng.addEventListener("click", () => {
     renderer.exportPNG("padic_lab_p" + state.p + "_n" + Math.round(state.t) + ".png");
   });
@@ -1311,6 +1366,7 @@
       const dy = ev.clientY - lastY;
       if (Math.hypot(dx, dy) > 2) moved = true;
       renderer.panByScreenDelta(dx, dy);
+      scheduleDynamicsViewportRefresh();
       lastX = ev.clientX;
       lastY = ev.clientY;
       return;
@@ -1356,7 +1412,7 @@
           const ptr = state.wasm.ccall("qp_get_particle_ptr", "number", [], []);
           if (ptr) {
             const pArr = new Float32Array(state.wasm.HEAPF32.buffer, ptr, state.wasmPts * 8);
-            renderer.setSelectedPos({ x: pArr[hit * 8], y: pArr[hit * 8 + 1] });
+            renderer.setSelectedPos({ x: pArr[hit * 8] + state.anchorX, y: pArr[hit * 8 + 1] + state.anchorY });
           }
         } else {
           renderer.setSelectedPos(null);
@@ -1376,6 +1432,7 @@
       const rect = el.canvas.getBoundingClientRect();
       const factor = ev.deltaY < 0 ? 1.18 : 1 / 1.18;
       renderer.zoomAtScreen(ev.clientX - rect.left, ev.clientY - rect.top, factor);
+      scheduleDynamicsViewportRefresh();
     },
     { passive: false }
   );
@@ -1383,6 +1440,7 @@
   el.canvas.addEventListener("dblclick", (ev) => {
     const rect = el.canvas.getBoundingClientRect();
     renderer.zoomAtScreen(ev.clientX - rect.left, ev.clientY - rect.top, 3.0);
+    scheduleDynamicsViewportRefresh();
   });
 
   window.addEventListener("keydown", (ev) => {
@@ -1412,6 +1470,7 @@
     const dynRect = el.canvas.parentElement.getBoundingClientRect();
     if (dynRect.width > 0 && dynRect.height > 0 && renderer) {
       renderer.resize(dynRect.width, dynRect.height);
+      if (state.useWasm) scheduleDynamicsViewportRefresh();
     }
     if (state.mode === "mandelbrot") {
       const mRect = el.mandelbrotPane.getBoundingClientRect();
