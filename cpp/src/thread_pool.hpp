@@ -1,8 +1,35 @@
 #pragma once
 
+#include <algorithm>
+#include <cstddef>
+
+#ifdef __EMSCRIPTEN__
+
+namespace qp {
+
+// En WebAssembly (sin SharedArrayBuffer / COOP-COEP) ejecutamos directamente en el hilo actual
+// para mantener compatibilidad total con GitHub Pages y doble clic en index.html.
+class ThreadPool {
+public:
+    explicit ThreadPool(unsigned = 0) {}
+    ThreadPool(const ThreadPool&) = delete;
+    ThreadPool& operator=(const ThreadPool&) = delete;
+
+    unsigned size() const noexcept { return 1; }
+
+    template <typename Fn>
+    void parallel_for_range(std::size_t count, Fn&& fn) {
+        if (count == 0) return;
+        fn(0, count);
+    }
+};
+
+} // namespace qp
+
+#else
+
 #include <atomic>
 #include <condition_variable>
-#include <cstddef>
 #include <functional>
 #include <mutex>
 #include <thread>
@@ -131,3 +158,5 @@ private:
 };
 
 } // namespace qp
+
+#endif // __EMSCRIPTEN__

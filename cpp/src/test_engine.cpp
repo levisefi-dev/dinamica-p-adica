@@ -95,7 +95,26 @@ int main() {
                 assert(std::isfinite(orb.pos_re[i]) && std::isfinite(orb.pos_im[i]));
             }
         }
-        std::cout << "[presets] 15/15 OK (p=5, " << balls.size() << " pts x 7 pasos)\n";
+        // Verificar extensión incremental (+1 más allá del límite) vs cálculo completo
+        {
+            auto newton = qp::compile_rational("(z^2 + 1) / (2*z)", g5, 1, 2, 0);
+            auto eval_fn = [&](qp::u64 x, qp::u64 y, qp::u64 m, qp::u64& nx, qp::u64& ny) {
+                newton.eval_homog(x, y, m, nx, ny);
+            };
+            auto orb_full = qp::compute_orbits_parallel(balls, g5, eval_fn, 7, pool);
+            auto orb_ext = qp::compute_orbits_parallel(balls, g5, eval_fn, 4, pool);
+            for (int step = 0; step < 3; ++step) {
+                qp::extend_orbits_one_step_parallel(orb_ext, g5, eval_fn, pool);
+            }
+            assert(orb_ext.n_iters == 7 && orb_ext.steps == 8);
+            assert(orb_ext.pos_re.size() == orb_full.pos_re.size());
+            assert(orb_ext.at_inf == orb_full.at_inf);
+            for (std::size_t i = 0; i < orb_full.pos_re.size(); ++i) {
+                assert(orb_ext.pos_re[i] == orb_full.pos_re[i]);
+                assert(orb_ext.pos_im[i] == orb_full.pos_im[i]);
+            }
+        }
+        std::cout << "[presets] 15/15 OK + extension incremental +1 OK (p=5, " << balls.size() << " pts x 7 pasos)\n";
     }
 
     // 4. Mandelbrot p-ádico: períodos exactos exhaustivos y centro de período 3

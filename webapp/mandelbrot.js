@@ -450,6 +450,13 @@
       X: 1n,
       Y: geom.pBig,
     });
+    list.push({
+      id: "cantor",
+      label: "−1/p² (Cantor)",
+      desc: "|c|ₚ = p² > 1: conjunto de Julia de Cantor (ver modo 3)",
+      X: mod - 1n,
+      Y: geom.pBig * geom.pBig,
+    });
 
     return list;
   }

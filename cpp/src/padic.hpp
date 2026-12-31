@@ -500,6 +500,9 @@ struct OrbitData {
     std::vector<float> pos_re;
     std::vector<float> pos_im;
     std::vector<uint8_t> at_inf;
+    // Estado homogéneo normalizado exacto en el último paso (n_iters) para extensión incremental
+    std::vector<u64> last_x;
+    std::vector<u64> last_y;
 };
 
 inline int sample_depth_for(int p, DensityTier tier) noexcept {
@@ -658,6 +661,8 @@ inline OrbitData compute_orbits_parallel(
     out.pos_re.resize(total);
     out.pos_im.resize(total);
     out.at_inf.resize(total);
+    out.last_x.resize(out.n_pts);
+    out.last_y.resize(out.n_pts);
 
     const u64 p_u64 = geom.p_u64;
     const u64 mod = geom.mod;
@@ -690,10 +695,49 @@ inline OrbitData compute_orbits_parallel(
                     cy = ny;
                 }
             }
+            out.last_x[i] = cx;
+            out.last_y[i] = cy;
         }
     });
 
     return out;
+}
+
+template <typename EvalHomogFn>
+inline void extend_orbits_one_step_parallel(
+    OrbitData& orbits,
+    const PadicGeometry& geom,
+    EvalHomogFn&& eval_homog,
+    ThreadPool& pool
+) {
+    if (orbits.n_pts == 0 || orbits.last_x.size() != orbits.n_pts || orbits.last_y.size() != orbits.n_pts) {
+        return;
+    }
+    const std::size_t n_pts = orbits.n_pts;
+    orbits.n_iters += 1;
+    orbits.steps = orbits.n_iters + 1;
+    const std::size_t new_off = static_cast<std::size_t>(orbits.n_iters) * n_pts;
+    orbits.pos_re.resize(new_off + n_pts);
+    orbits.pos_im.resize(new_off + n_pts);
+    orbits.at_inf.resize(new_off + n_pts);
+
+    const u64 p_u64 = geom.p_u64;
+    const u64 mod = geom.mod;
+    const int prec = geom.prec;
+
+    pool.parallel_for_range(n_pts, [&](std::size_t b, std::size_t e) {
+        for (std::size_t i = b; i < e; ++i) {
+            u64 nx = 0, ny = 0;
+            eval_homog(orbits.last_x[i], orbits.last_y[i], mod, nx, ny);
+            normalize_homogeneous(nx, ny, p_u64, mod, prec);
+            orbits.last_x[i] = nx;
+            orbits.last_y[i] = ny;
+            const EmbedResult emb = geom.embed_point(nx, ny);
+            orbits.pos_re[new_off + i] = emb.re;
+            orbits.pos_im[new_off + i] = emb.im;
+            orbits.at_inf[new_off + i] = emb.at_inf;
+        }
+    });
 }
 
 inline std::vector<BackdropCircle> generate_backdrop_circles(

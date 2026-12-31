@@ -1,10 +1,11 @@
 # Laboratorio Web Interactivo · Dinámica p-ádica (`webapp/`)
 
-Aplicación web estática de **cero dependencias** que renderiza la dinámica exacta de funciones racionales sobre $\mathbb{P}^1(\mathbb{Q}_p)$ a 60 FPS en HTML5 Canvas.
+Aplicación web estática impulsada por **C++20 compilado a WebAssembly (`wasm/qp_engine.js`, ~173 KB en un solo archivo) + WebGL2**, con *fallback* automático a HTML5 Canvas 2D + `BigInt` en JS puro si WebAssembly o WebGL no están disponibles.
 
 ## Ejecución
 
-- **Directo en el navegador:** abre [`index.html`](index.html) con doble clic. Todos los scripts comparten el espacio global `window.QpLab` con `<script defer>` en lugar de ES modules, por lo que funciona correctamente bajo el protocolo `file://` sin errores de CORS.
+- **Directo en el navegador:** abre [`index.html`](index.html) con doble clic. Al usar `-sSINGLE_FILE=1` y `<script defer>` sobre el espacio global `window.QpLab`, funciona sin servidor ni errores de CORS.
+- **En línea (GitHub Pages):** `https://levisefi-dev.github.io/dinamica-p-adica/webapp/`
 - **Con servidor HTTP local (opcional):**
   ```bash
   python -m http.server 8000 --directory .
@@ -14,38 +15,39 @@ Aplicación web estática de **cero dependencias** que renderiza la dinámica ex
 
 | Archivo | Responsabilidad |
 | --- | --- |
-| `padic.js` | Aritmética modular exacta en `BigInt` (`modInv`, `normalizeHomogeneous`), `PadicGeometry` (Teichmüller + dígitos balanceados), 4 esquemas de color (`sectors`, `regions`, `rainbow_inf`, `classic`), inversión exacta de círculos para el fondo, muestreo de densidad variable (`medium`/`high`/`ultra`) y cálculo de órbitas. Exporta también a `module.exports` para pruebas con Node.js. |
-| `parser.js` | Tokenizador y parser descendente recursivo **sin `eval`** para funciones racionales en `z`, `p`, `a`, `b`, `c`. Soporta multiplicación implícita (`2z`, `(z-1)(z+1)`), potencias (`^` o `**`) con exponentes constantes (como `z^(p-1)`) y simplificación exacta sobre polinomios `BigInt`. |
-| `presets.js` | Biblioteca de 14 presets (5 familias parametrizadas con sliders `a, b, c` y 9 dinámicas clásicas), incluyendo cálculo automático del ciclo de Singer para cada primo `p`. |
-| `mandelbrot.js` | Clasificador exacto del espacio de parámetros $c \in \mathbb{P}^1(\mathbb{Q}_p)$ para $f_c(z) = z^2 + c$ (ciclos atractores $k=1,2,3,\ge 4$, ciclos indiferentes con $\lambda \not\equiv 1$ y $\lambda \equiv 1 \bmod p$, y escape $|c|_p > 1$), levantamiento de Hensel para período 3 y renderizador `MandelbrotCanvasRenderer` para la vista a pantalla dividida. |
-| `renderer.js` | Renderizador HiDPI Canvas 2D con caché del fondo fractal (`bgCanvas`), interpolación continua con pausa suave en enteros, estelas polares/Bézier, anillos fractales escalados, órbita crítica superpuesta, zoom/paneo, hit-testing para hover/clic de órbitas y exportación a PNG. |
-| `app.js` | Estado reactivo de la aplicación, enlace con todos los controles DOM, bucle `requestAnimationFrame` y atajos de teclado. |
-| `style.css` | Interfaz oscura estilo laboratorio astronómico con diseño adaptable. |
-| `index.html` | Estructura de dos paneles (canvas principal + barra lateral de controles). |
+| `wasm/qp_engine.js` | Motor **C++20 compilado a WebAssembly** con Emscripten (`cpp/build_wasm.bat`): aritmética exacta `uint64_t`/`__uint128_t` hasta `mod p³⁹`, parser racional, los 3 modos visuales (Lagrangiano, Cuencas de atracción, Tiempos de escape / Julia), extensión incremental `+1`, inspector de órbitas y enteros grandes decimales `mod pⁿ`. |
+| `gl_renderer.js` | Renderizador GPU **WebGL2** (con *fallback* a WebGL1) usando los mismos *shaders* que la app nativa: interpolación polar/Bézier, *point sprites* luminosos, **brillo y separación multi-escala acumulador vs. drenante adaptativos al zoom** y capa 2D superpuesta para etiquetas nítidas y exportación PNG. |
+| `padic.js` | Aritmética modular exacta en `BigInt`, `PadicGeometry` (Teichmüller + dígitos balanceados), esquemas de color y respaldo JS para Canvas 2D. |
+| `parser.js` | Tokenizador y parser descendente recursivo **sin `eval`** para funciones racionales en `z`, `p`, `a`, `b`, `c`. |
+| `presets.js` | Biblioteca de **15 presets** (incluyendo **Newton cúbico `(2z³+a)/(3z²)`** y ciclo de Singer automático para cada primo `p`). |
+| `mandelbrot.js` | Clasificador exacto del espacio de parámetros $c \in \mathbb{P}^1(\mathbb{Q}_p)$ para $f_c(z) = z^2 + c$ (ciclos atractores, ciclos indiferentes con $\lambda \not\equiv 1$ y $\lambda \equiv 1 \bmod p$, escape $|c|_p > 1$, levantamiento de Hensel para período 3 y acceso directo **`−1/p²`**) y `MandelbrotCanvasRenderer`. |
+| `renderer.js` | Renderizador HiDPI Canvas 2D (*fallback* si WebGL no está disponible). |
+| `app.js` | Arranque asíncrono Wasm + WebGL2 (*fallback* transparente), modos **`1` / `2` / `3`**, deslizador de iteraciones dinámico (`3..32` / `16..512`), botón **`+1`** extensible y reinicio limpio a `n = 0` al cambiar de vista. |
+| `style.css` / `index.html` | Interfaz oscura estilo laboratorio astronómico con controles en vivo y vista dividida. |
 
-## Rendimiento de referencia (Node.js)
+## Rendimiento de referencia (WebAssembly en 1 hilo, Node.js)
 
-Tiempos de cómputo exacto en `BigInt` para los 14 presets con densidad **Alta** (8 iteraciones / 9 posiciones por bola):
+| Primo | Densidad | Puntos | Cálculo |
+| :---: | :---: | :---: | :---: |
+| `p = 5` | **Alta** *(defecto)* | `28,125` | Tiempos de escape `(z²−z)/5` (64 it.): **`4 ms`** · Cuencas Newton (48 it.): **`182 ms`** |
+| `p = 7` | **Alta** *(defecto)* | `31,213` | Mandelbrot `z²+4905475` (**320 it.**): **`391 ms`** *(detecta `ret_depth ≥ 4`)* |
+| `p = 5` | **Máx** | `140,625` | Lagrangiano (6 it.): **`756 ms`** · Cuencas Newton (48 it.): **`906 ms`** |
 
-| Primo | Bolas totales | Bolas en `\|z\|ₚ > 1` | Precisión | Peor caso (9 pasos) |
-| :---: | :---: | :---: | :---: | :---: |
-| `p = 3` | 729 | 486 | `mod p²⁴` | — |
-| `p = 5` | 3,125 | 2,500 | `mod p²⁴` | **~42 ms** |
-| `p = 7` | 2,401 | 2,058 | `mod p²⁰` | **~23 ms** |
-| `p = 11` | 1,331 | 1,210 | `mod p²⁰` | — |
+*(Para `p = 3, 5, 7, 11, 13` en **Media**, el conteo es `2,541–5,625` puntos para arrastre instantáneo de parámetros `a, b, c`.)*
 
-El cambio de esquema de color (`recolorBalls`) tarda **0 ms** y no requiere recalcular órbitas.
+## Cómo recompilar WebAssembly y verificar
 
-## Cómo extender
+```bat
+:: Desde la raíz del repositorio (requiere Emscripten en C:\Users\USER\emsdk)
+cpp\build_wasm.bat
+```
 
-- **Añadir un preset:** agrega un objeto a `PRESETS` en `presets.js` con `id`, `name`, `expr`, `a`, `b`, `c`, `iters`, `desc` y `legend` (opcionalmente `featured: true` y `chip: "Corto"` para aparecer como acceso rápido).
-- **Añadir un esquema de color:** agrega una entrada a `COLOR_SCHEMES` y una rama en `colorForBall` dentro de `padic.js`, más su `<option>` en `index.html`.
-- **Verificación de sintaxis:**
-  ```bash
-  node --check padic.js
-  node --check parser.js
-  node --check presets.js
-  node --check mandelbrot.js
-  node --check renderer.js
-  node --check app.js
-  ```
+```bash
+node --check webapp/padic.js
+node --check webapp/parser.js
+node --check webapp/presets.js
+node --check webapp/mandelbrot.js
+node --check webapp/renderer.js
+node --check webapp/gl_renderer.js
+node --check webapp/app.js
+```

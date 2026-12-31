@@ -159,7 +159,7 @@ static std::string get_win_text(HWND h) {
 
 static void sync_iters_slider(AppState& app) {
     if (app.view_mode == qp::ViewMode::Lagrangian) {
-        SendMessageA(app.slider_iters, TBM_SETRANGE, TRUE, MAKELONG(3, 32));
+        SendMessageA(app.slider_iters, TBM_SETRANGE, TRUE, MAKELONG(3, std::max(32, app.n_iters)));
         SendMessageA(app.slider_iters, TBM_SETPAGESIZE, 0, 2);
         SendMessageA(app.slider_iters, TBM_SETPOS, TRUE, app.n_iters);
         SetWindowTextA(app.static_iters, std::to_string(app.n_iters).c_str());
@@ -238,14 +238,20 @@ static void recompute_dynamics(AppState& app, bool reset_time) {
     auto eval_fn = [&](qp::u64 x, qp::u64 y, qp::u64 m, qp::u64& nx, qp::u64& ny) {
         comp.eval_homog(x, y, m, nx, ny);
     };
+    if (reset_time) {
+        app.t = 0.0;
+        SendMessageA(app.slider_time, TBM_SETPOS, TRUE, 0);
+    }
     if (app.view_mode == qp::ViewMode::Lagrangian) {
         app.orbits = qp::compute_orbits_parallel(app.balls, app.geom, eval_fn, app.n_iters, app.pool);
         app.orbits_dirty = false;
         app.gl.euler_mode = false;
         app.gl.invalidate_step();
         SendMessageA(app.slider_time, TBM_SETRANGEMAX, TRUE, app.n_iters * 100);
-        if (reset_time) app.t = 0.0;
-        else if (app.t > app.n_iters) app.t = app.n_iters;
+        if (!reset_time && app.t > app.n_iters) {
+            app.t = app.n_iters;
+            SendMessageA(app.slider_time, TBM_SETPOS, TRUE, static_cast<LPARAM>(app.t * 100.0));
+        }
     } else {
         app.euler_data = qp::compute_eulerian_parallel(app.balls, app.geom, eval_fn, app.view_mode, app.euler_iters, app.pool);
         app.orbits_dirty = true;
@@ -273,14 +279,20 @@ static void recompute_mandel_dynamics(AppState& app, bool reset_time) {
         nx = qp::add_mod(qp::mul_mod(qp::mul_mod(x, x, m), cy, m), qp::mul_mod(cx, y2, m), m);
         ny = qp::mul_mod(y2, cy, m);
     };
+    if (reset_time) {
+        app.t = 0.0;
+        SendMessageA(app.slider_time, TBM_SETPOS, TRUE, 0);
+    }
     if (app.view_mode == qp::ViewMode::Lagrangian) {
         app.orbits = qp::compute_orbits_parallel(app.balls, app.geom, eval_fn, app.n_iters, app.pool);
         app.orbits_dirty = false;
         app.gl.euler_mode = false;
         app.gl.invalidate_step();
         SendMessageA(app.slider_time, TBM_SETRANGEMAX, TRUE, app.n_iters * 100);
-        if (reset_time) app.t = 0.0;
-        else if (app.t > app.n_iters) app.t = app.n_iters;
+        if (!reset_time && app.t > app.n_iters) {
+            app.t = app.n_iters;
+            SendMessageA(app.slider_time, TBM_SETPOS, TRUE, static_cast<LPARAM>(app.t * 100.0));
+        }
     } else {
         app.euler_data = qp::compute_eulerian_parallel(app.balls, app.geom, eval_fn, app.view_mode, app.euler_iters, app.pool);
         app.orbits_dirty = true;
@@ -353,11 +365,13 @@ static void apply_preset(AppState& app, int idx) {
 static void set_mode(AppState& app, bool mandel) {
     app.mandel_view = mandel;
     app.gl.split_mode = mandel;
+    app.t = 0.0;
+    SendMessageA(app.slider_time, TBM_SETPOS, TRUE, 0);
     if (mandel) {
         if (app.mandel_dirty) rebuild_mandelbrot(app);
         recompute_mandel_dynamics(app, true);
     } else {
-        recompute_dynamics(app, false);
+        recompute_dynamics(app, true);
     }
     SetWindowTextA(app.btn_mode_dyn, mandel ? "Dinamica f(z)" : "> Dinamica f(z) <");
     SetWindowTextA(app.btn_mode_mandel, mandel ? "> Mandelbrot z2+c <" : "Mandelbrot z2+c");
@@ -544,6 +558,52 @@ static void step_mandel_c(AppState& app, qp::i64 delta) {
     recompute_mandel_dynamics(app, false);
 }
 
+static void step_forward_lagrangian(AppState& app) {
+    app.playing = false;
+    SetWindowTextA(app.btn_play, "Play");
+    if (app.view_mode != qp::ViewMode::Lagrangian) return;
+
+    const int next_step = static_cast<int>(std::floor(app.t)) + 1;
+    if (next_step > app.n_iters) {
+        const int max_lag = (app.balls.size() > 500000) ? 128 : 256;
+        if (next_step <= max_lag && !app.orbits_dirty && app.orbits.n_pts == app.balls.size()) {
+            auto t0 = std::chrono::steady_clock::now();
+            if (app.mandel_view) {
+                const qp::u64 cx = app.mandel_cx;
+                const qp::u64 cy = app.mandel_cy;
+                qp::extend_orbits_one_step_parallel(
+                    app.orbits, app.geom,
+                    [cx, cy](qp::u64 x, qp::u64 y, qp::u64 m, qp::u64& nx, qp::u64& ny) {
+                        const qp::u64 y2 = qp::mul_mod(y, y, m);
+                        nx = qp::add_mod(qp::mul_mod(qp::mul_mod(x, x, m), cy, m), qp::mul_mod(cx, y2, m), m);
+                        ny = qp::mul_mod(y2, cy, m);
+                    },
+                    app.pool
+                );
+            } else {
+                auto comp = qp::compile_rational(app.expr, app.geom, app.param_a, app.param_b, app.param_c);
+                if (comp.ok) {
+                    qp::extend_orbits_one_step_parallel(
+                        app.orbits, app.geom,
+                        [&](qp::u64 x, qp::u64 y, qp::u64 m, qp::u64& nx, qp::u64& ny) {
+                            comp.eval_homog(x, y, m, nx, ny);
+                        },
+                        app.pool
+                    );
+                }
+            }
+            app.last_compute_ms = std::chrono::duration<double, std::milli>(std::chrono::steady_clock::now() - t0).count();
+            app.n_iters = app.orbits.n_iters;
+            sync_iters_slider(app);
+            SendMessageA(app.slider_time, TBM_SETRANGEMAX, TRUE, app.n_iters * 100);
+            app.gl.invalidate_step();
+        }
+    }
+    app.t = std::min(static_cast<double>(app.n_iters), static_cast<double>(next_step));
+    SendMessageA(app.slider_time, TBM_SETPOS, TRUE, static_cast<LPARAM>(app.t * 100.0));
+    update_stats_text(app);
+}
+
 static void handle_command(AppState& app, WPARAM wp) {
     const int id = LOWORD(wp);
     const int code = HIWORD(wp);
@@ -585,9 +645,11 @@ static void handle_command(AppState& app, WPARAM wp) {
             if (code == CBN_SELCHANGE) {
                 const int sel = static_cast<int>(SendMessageA(app.combo_view_mode, CB_GETCURSEL, 0, 0));
                 app.view_mode = static_cast<qp::ViewMode>(std::clamp(sel, 0, 2));
+                app.t = 0.0;
+                SendMessageA(app.slider_time, TBM_SETPOS, TRUE, 0);
                 sync_iters_slider(app);
-                if (app.mandel_view) recompute_mandel_dynamics(app, false);
-                else recompute_dynamics(app, false);
+                if (app.mandel_view) recompute_mandel_dynamics(app, true);
+                else recompute_dynamics(app, true);
             }
             break;
         case ID_COMBO_SCHEME:
@@ -650,14 +712,18 @@ static void handle_command(AppState& app, WPARAM wp) {
         case ID_BTN_PREV:
             app.playing = false;
             app.t = std::max(0.0, std::floor(app.t - 0.01));
+            SendMessageA(app.slider_time, TBM_SETPOS, TRUE, static_cast<LPARAM>(app.t * 100.0));
             SetWindowTextA(app.btn_play, "Play");
+            update_stats_text(app);
             break;
         case ID_BTN_NEXT:
-            app.playing = false;
-            app.t = std::min(static_cast<double>(app.n_iters), std::floor(app.t) + 1.0);
-            SetWindowTextA(app.btn_play, "Play");
+            step_forward_lagrangian(app);
             break;
-        case ID_BTN_RESET: app.t = 0.0; break;
+        case ID_BTN_RESET:
+            app.t = 0.0;
+            SendMessageA(app.slider_time, TBM_SETPOS, TRUE, 0);
+            update_stats_text(app);
+            break;
         case ID_CHK_TRAILS: app.gl.show_trails = (SendMessageA(app.chk_trails, BM_GETCHECK, 0, 0) == BST_CHECKED); break;
         case ID_CHK_BACKDROP: app.gl.show_backdrop = (SendMessageA(app.chk_backdrop, BM_GETCHECK, 0, 0) == BST_CHECKED); break;
         case ID_CHK_ADDITIVE: app.gl.additive_glow = (SendMessageA(app.chk_additive, BM_GETCHECK, 0, 0) == BST_CHECKED); break;
@@ -820,9 +886,11 @@ static LRESULT CALLBACK main_wndproc(HWND hwnd, UINT msg, WPARAM wp, LPARAM lp) 
                 const int mode_idx = static_cast<int>(wp - '1');
                 SendMessageA(app.combo_view_mode, CB_SETCURSEL, mode_idx, 0);
                 app.view_mode = static_cast<qp::ViewMode>(mode_idx);
+                app.t = 0.0;
+                SendMessageA(app.slider_time, TBM_SETPOS, TRUE, 0);
                 sync_iters_slider(app);
-                if (app.mandel_view) recompute_mandel_dynamics(app, false);
-                else recompute_dynamics(app, false);
+                if (app.mandel_view) recompute_mandel_dynamics(app, true);
+                else recompute_dynamics(app, true);
             }
             return 0;
         }

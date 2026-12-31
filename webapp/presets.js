@@ -56,6 +56,23 @@
       ],
     },
     {
+      id: "newton_cubic",
+      name: "Newton cúbico",
+      chip: "Newton³",
+      expr: "(2*z^3 + a) / (3*z^2)",
+      a: 1,
+      b: 0,
+      c: 0,
+      iters: 6,
+      featured: true,
+      desc: "Raíces cúbicas de a. En p = 7 muestra exactamente 3 cuencas atractoras.",
+      legend: [
+        ["#ff5e5b", "Cuencas cúbicas"],
+        ["#a3e635", "Órbitas hacia ∞"],
+        ["#60c8e8", "Bosque ∞"],
+      ],
+    },
+    {
       id: "cayley_param",
       name: "Ciclo de Cayley",
       chip: "Cayley",

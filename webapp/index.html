@@ -4,7 +4,7 @@
     <meta charset="UTF-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1.0" />
     <title>Laboratorio Interactivo · Dinámica p-ádica en P¹(Qₚ)</title>
-    <link rel="stylesheet" href="style.css?v=2" />
+    <link rel="stylesheet" href="style.css?v=3" />
   </head>
   <body>
     <div class="app-shell">
@@ -70,7 +70,7 @@
       <aside class="sidebar">
         <div class="brand-header">
           <h1>Dinámica p-ádica</h1>
-          <span class="brand-tag">P¹(Qₚ) Lab</span>
+          <span class="brand-tag" id="engine-badge">P¹(Qₚ) Lab</span>
         </div>
 
         <!-- Selector de modo -->
@@ -203,18 +203,19 @@
           <div class="card-label">
             <span>Primo p e iteraciones</span>
           </div>
-          <div class="seg-group" id="prime-group">
-            <button class="seg-btn" data-p="3" type="button">p = 3</button>
-            <button class="seg-btn active" data-p="5" type="button">p = 5</button>
-            <button class="seg-btn" data-p="7" type="button">p = 7</button>
-            <button class="seg-btn" data-p="11" type="button">p = 11</button>
+          <div class="seg-group" id="prime-group" style="grid-template-columns: repeat(5, 1fr);">
+            <button class="seg-btn" data-p="3" type="button">p=3</button>
+            <button class="seg-btn active" data-p="5" type="button">p=5</button>
+            <button class="seg-btn" data-p="7" type="button">p=7</button>
+            <button class="seg-btn" data-p="11" type="button">p=11</button>
+            <button class="seg-btn" data-p="13" type="button">p=13</button>
           </div>
           <div class="slider-pair">
             <div class="slider-meta">
               <span>Iteraciones</span>
               <span class="mono-val" id="iters-val">6</span>
             </div>
-            <input id="iters-slider" type="range" min="3" max="12" step="1" value="6" />
+            <input id="iters-slider" type="range" min="3" max="32" step="1" value="6" />
           </div>
         </section>
 
@@ -259,12 +260,17 @@
           </div>
         </section>
 
-        <!-- 6. Color, densidad y capas visuales -->
+        <!-- 6. Modo visual, color, densidad y capas visuales -->
         <section class="panel-card">
           <div class="card-label">
-            <span>Color y densidad</span>
+            <span>Modo visual y color</span>
           </div>
-          <select id="color-scheme-select" aria-label="Esquema de color">
+          <select id="view-mode-select" aria-label="Modo visual">
+            <option value="0" selected>1 · Lagrangiano (movimiento)</option>
+            <option value="1">2 · Euleriano: Cuencas de atracción</option>
+            <option value="2">3 · Euleriano: Tiempos de escape (Julia)</option>
+          </select>
+          <select id="color-scheme-select" aria-label="Esquema de color" style="margin-top:4px;">
             <option value="sectors" selected>Regiones + lóbulos en ∞</option>
             <option value="regions">3 Regiones (|z|&lt;1, =1, &gt;1)</option>
             <option value="rainbow_inf">Arcoíris por clase en ∞</option>
@@ -291,21 +297,27 @@
               <input id="toggle-labels" type="checkbox" checked />
               Etiquetas
             </label>
+            <label class="toggle-item">
+              <input id="toggle-additive" type="checkbox" />
+              Brillo aditivo
+            </label>
           </div>
         </section>
 
         <div class="shortcuts-note">
           Rueda: zoom · Arrastrar: mover · Clic en bola: fijar órbita<br />
-          <kbd>Espacio</kbd> Play/Pausa · <kbd>←</kbd>/<kbd>→</kbd> Paso · <kbd>R</kbd> Inicio · <kbd>0</kbd> Encuadrar
+          <kbd>1</kbd>/<kbd>2</kbd>/<kbd>3</kbd> Modo · <kbd>Espacio</kbd> Play · <kbd>←</kbd>/<kbd>→</kbd> Paso · <kbd>R</kbd> Inicio · <kbd>0</kbd> Encuadrar
         </div>
       </aside>
     </div>
 
-    <script defer src="padic.js?v=2"></script>
-    <script defer src="parser.js?v=2"></script>
-    <script defer src="presets.js?v=2"></script>
-    <script defer src="mandelbrot.js?v=2"></script>
-    <script defer src="renderer.js?v=2"></script>
-    <script defer src="app.js?v=2"></script>
+    <script defer src="padic.js?v=3"></script>
+    <script defer src="parser.js?v=3"></script>
+    <script defer src="presets.js?v=3"></script>
+    <script defer src="mandelbrot.js?v=3"></script>
+    <script defer src="renderer.js?v=3"></script>
+    <script defer src="gl_renderer.js?v=3"></script>
+    <script defer src="wasm/qp_engine.js?v=3"></script>
+    <script defer src="app.js?v=3"></script>
   </body>
 </html>

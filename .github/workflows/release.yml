@@ -1,0 +1,75 @@
+name: Build & Publish Windows Release
+
+on:
+  push:
+    tags:
+      - "v*"
+  workflow_dispatch:
+
+jobs:
+  build-windows:
+    runs-on: windows-latest
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Setup MSYS2 UCRT64
+        uses: msys2/setup-msys2@v2
+        with:
+          msystem: UCRT64
+          update: false
+          install: mingw-w64-ucrt-x86_64-gcc
+
+      - name: Build static binaries (C++20 + OpenGL)
+        shell: msys2 {0}
+        run: |
+          set -e
+          g++ -std=c++20 -O3 -Wall -Wextra -Icpp/src cpp/src/test_engine.cpp -static -o cpp/test_engine.exe
+          g++ -std=c++20 -O3 -Wall -Wextra -Icpp/src cpp/src/main.cpp -static -lopengl32 -lgdi32 -luser32 -lcomctl32 -mwindows -o cpp/qp_lab-windows-x64.exe
+
+      - name: Run engine tests and smoke test
+        shell: pwsh
+        run: |
+          .\cpp\test_engine.exe
+          $p = Start-Process -FilePath ".\cpp\qp_lab-windows-x64.exe" -ArgumentList "--smoke-test" -Wait -PassThru
+          if ($p.ExitCode -ne 0) { throw "Smoke test failed with exit code $($p.ExitCode)" }
+
+      - name: Check static DLL imports
+        shell: msys2 {0}
+        run: |
+          objdump -p cpp/qp_lab-windows-x64.exe | grep "DLL Name"
+
+      - name: Upload Windows binary artifact
+        uses: actions/upload-artifact@v4
+        with:
+          name: qp_lab-windows-x64
+          path: cpp/qp_lab-windows-x64.exe
+
+  publish-release:
+    if: startsWith(github.ref, 'refs/tags/v')
+    needs: build-windows
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+    steps:
+      - name: Download Windows binary artifact
+        uses: actions/download-artifact@v4
+        with:
+          name: qp_lab-windows-x64
+
+      - name: Publish GitHub Release
+        uses: softprops/action-gh-release@v2
+        with:
+          name: "Dinámica p-ádica ${{ github.ref_name }} (Wasm + WebGL2 & C++20)"
+          body: |
+            ## Novedades de ${{ github.ref_name }}
+
+            - **Laboratorio Web con WebAssembly + WebGL2** en GitHub Pages (`https://levisefi-dev.github.io/dinamica-p-adica/webapp/`):
+              - Motor C++20 compilado a WebAssembly (aritmética exacta `uint64_t` / `__uint128_t` hasta `mod p³⁹`).
+              - Modos Eulerianos: **Cuencas de atracción** (discos/subdiscos acumuladores vs. drenantes con brillo adaptativo al zoom) y **Tiempos de escape / conjunto de Julia**.
+              - Iteraciones extendidas (`3..32` en Lagrangiano, `16..512` en Euleriano), botón `+1` extensible más allá del límite y reinicio limpio a `n = 0` al cambiar de vista.
+              - Preset **Newton cúbico `(2z³+a)/(3z²)`** y acceso directo **`-1/p²`** en Mandelbrot.
+            - **Aplicación nativa Windows (`qp_lab-windows-x64.exe`)**:
+              - Ejecutable **100 % estático** (sin DLLs externas de runtime), multihilo con C++20 + OpenGL.
+              - Hasta **1.5 millones de puntos** en tiempo real en hardware multinúcleo.
+          files: qp_lab-windows-x64.exe
