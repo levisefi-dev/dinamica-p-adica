@@ -296,7 +296,7 @@ struct PadicGeometry {
     double r0 = 0.38;
     double limit = 9.05;
     int primitive_root = 2;
-    int embed_depth = 10;
+    int embed_depth = 12;
 
     std::vector<int> residue_order;      // k = 0..p-2 -> dígito balanceado
     std::vector<double> teich_re;        // indexado por residuo estándar 0..p-1
@@ -382,7 +382,7 @@ struct PadicGeometry {
     EmbedResult embed_point(u64 x, u64 y, int depth_override = -1) const {
         const int depth = (depth_override > 0) ? depth_override : embed_depth;
         const int region = classify_region(x, y);
-        const double anchor_r = 1.15 * limit;
+        const double anchor_r = 220.0 * limit;
 
         if (region == 0 || region == 1) {
             u64 cur = affine_value(x, y);
@@ -437,7 +437,7 @@ struct PadicGeometry {
         const double inv_im = -zw_im / n2;
         const double r_inv = rw / n2;
         const double abs_inv = std::hypot(inv_re, inv_im);
-        if (abs_inv > 1.25 * limit) {
+        if (abs_inv > 250.0 * limit) {
             const double s = anchor_r / abs_inv;
             return {static_cast<float>(inv_re * s), static_cast<float>(inv_im * s), 0.0f, 1, 2};
         }
@@ -750,7 +750,7 @@ inline std::vector<BackdropCircle> generate_backdrop_circles(
         : (geom.p == 3 ? 6 : geom.p == 5 ? 4 : geom.p == 7 ? 3 : 2);
     const int inf_cap = geom.p == 3 ? 7 : geom.p == 5 ? 5 : geom.p == 7 ? 4 : 3;
     const int inf_depth = std::min(inf_cap, base_depth + 1);
-    const double max_r = 1.35 * geom.limit;
+    const double max_r = 18.0 * geom.limit;
     std::vector<BackdropCircle> out;
 
     auto rec = [&](auto&& self, int curr, double cx, double cy, double r, float va, float vb,
@@ -770,7 +770,7 @@ inline std::vector<BackdropCircle> generate_backdrop_circles(
                 const double icx = cx / denom;
                 const double icy = -cy / denom;
                 const double ir = std::abs(r_sub / denom);
-                if (ir < 40.0 && std::abs(std::hypot(icx, icy) - ir) < max_r) {
+                if (ir < 250.0 && std::abs(std::hypot(icx, icy) - ir) < max_r) {
                     out.push_back({static_cast<float>(icx), static_cast<float>(icy), static_cast<float>(ir), rgb, layer});
                 }
             }

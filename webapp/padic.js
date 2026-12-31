@@ -402,7 +402,7 @@
 
       this.defaultBgDepth = p === 3 ? 6 : p === 5 ? 4 : p === 7 ? 3 : 2;
       this.defaultSampleDepth = p === 3 ? 4 : p === 5 ? 3 : p === 7 ? 2 : 1;
-      this.defaultEmbedDepth = 10;
+      this.defaultEmbedDepth = 12;
     }
 
     classifyRegion(X, Y) {
@@ -449,7 +449,7 @@
     embedPoint(X, Y, embedDepth) {
       const depth = embedDepth === undefined ? this.defaultEmbedDepth : embedDepth;
       const region = this.classifyRegion(X, Y);
-      const anchorR = 1.15 * this.limit;
+      const anchorR = 220.0 * this.limit;
 
       if (region === "center" || region === "unit") {
         const u = this.affineValue(X, Y);
@@ -498,7 +498,7 @@
       const zInvIm = -zwIm / norm2;
       const rInv = rw / norm2;
       const absZinv = Math.hypot(zInvRe, zInvIm);
-      if (absZinv > 1.25 * this.limit) {
+      if (absZinv > 250.0 * this.limit) {
         const s = anchorR / absZinv;
         return { re: zInvRe * s, im: zInvIm * s, r: 0.0, atInf: true, region };
       }
@@ -577,7 +577,7 @@
   // -------------------------------------------------------------------------
 
   function generateDiskCircles(geom, depth, cx0, cy0, r0, colorFn, layer, outCircles, invert, trackLobe) {
-    const maxR = 1.35 * geom.limit;
+    const maxR = 18.0 * geom.limit;
     function rec(currDepth, cx, cy, r, vStart, vEnd, lobeIdx, levelFromRoot) {
       if (currDepth === 0) return;
       const rSub = r * geom.scale;
@@ -595,7 +595,7 @@
           const icy = -cy / denom;
           const ir = Math.abs(rSub / denom);
           const distMin = Math.abs(Math.hypot(icx, icy) - ir);
-          if (ir < 40 && distMin < maxR) {
+          if (ir < 250 && distMin < maxR) {
             outCircles.push({ cx: icx, cy: icy, r: ir, rgb, layer });
           }
         }

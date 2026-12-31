@@ -128,7 +128,7 @@
 
     zoomAtScreen(screenX, screenY, factor) {
       const before = this.screenToWorld(screenX, screenY);
-      const nextZoom = Math.max(0.45, Math.min(80, this.cam.zoom * factor));
+      const nextZoom = Math.max(0.005, Math.min(80, this.cam.zoom * factor));
       this.cam.zoom = nextZoom;
       const ppu = this.pixelsPerUnit();
       this.cam.cx = before.x - (screenX - this.width * 0.5) / ppu;

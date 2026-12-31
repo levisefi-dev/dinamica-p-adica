@@ -52,7 +52,18 @@ int main() {
                 assert(err < 1e-5f);
             }
         }
-        std::cout << "[padic] p=" << p << " prec=" << geom.prec << " OK\n";
+        // Verificar que las capas 1/p, 1/p^2, 1/p^3 y 1/p^4 en el bosque inf no se recortan en un circulo
+        {
+            double prev_r = 0.0;
+            for (int k = 1; k <= 4; ++k) {
+                const auto ek = geom.embed_point(1ULL, geom.pow_p[k]);
+                assert(ek.at_inf == 0);
+                const double rk = std::hypot(static_cast<double>(ek.re), static_cast<double>(ek.im));
+                assert(rk > prev_r);
+                prev_r = rk;
+            }
+        }
+        std::cout << "[padic] p=" << p << " prec=" << geom.prec << " (capas inf 1/p..1/p^4 libres) OK\n";
     }
 
     // 2. Parser: multiplicación implícita, exponentes con p, errores controlados

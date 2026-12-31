@@ -396,7 +396,7 @@ void main() {
 
     zoomAtScreen(sx, sy, factor) {
       const before = this.screenToWorld(sx, sy);
-      this.cam.zoom = Math.max(0.4, Math.min(50000.0, this.cam.zoom * factor));
+      this.cam.zoom = Math.max(0.002, Math.min(50000.0, this.cam.zoom * factor));
       const ppu = this.pixelsPerUnit();
       this.cam.cx = before.x - (sx - this.width * 0.5) / ppu;
       this.cam.cy = before.y + (sy - this.height * 0.5) / ppu;
@@ -452,6 +452,7 @@ void main() {
 
       if (this.layers.labels && this.geom) {
         const ppu = this.pixelsPerUnit();
+        if (ppu >= 10) {
         ctx.font = "600 11px 'JetBrains Mono', Consolas, monospace";
         ctx.textAlign = "center";
         ctx.textBaseline = "middle";
@@ -493,6 +494,7 @@ void main() {
             const lbl = d === 1 ? "1/p" : d === -1 ? "−1/p" : (d > 0 ? "1/(" + d + "p)" : "−1/(" + (-d) + "p)");
             ctx.fillText(lbl, sp.x, sp.y);
           }
+        }
         }
       }
 

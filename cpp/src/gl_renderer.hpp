@@ -129,7 +129,7 @@ struct Camera2D {
         const double p0 = ppu(vw, vh, limit);
         const double wx = cx + (static_cast<double>(sx) - vw * 0.5) / p0;
         const double wy = cy - (static_cast<double>(sy) - vh * 0.5) / p0;
-        zoom = std::clamp(zoom * factor, 0.4, 50000.0);
+        zoom = std::clamp(zoom * factor, 0.002, 50000.0);
         const double p1 = ppu(vw, vh, limit);
         cx = wx - (static_cast<double>(sx) - vw * 0.5) / p1;
         cy = wy + (static_cast<double>(sy) - vh * 0.5) / p1;
