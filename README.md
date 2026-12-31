@@ -1,6 +1,7 @@
 # Dinámica p-ádica en $\mathbb{P}^1(\mathbb{Q}_p)$
 
 ![Python](https://img.shields.io/badge/Python-3.10%2B-3776ab?logo=python&logoColor=white)
+![C++20](https://img.shields.io/badge/C%2B%2B20-OpenGL%20%2B%2024%20threads-f59e0b)
 ![Web App](https://img.shields.io/badge/Web%20App-HTML5%20Canvas%20%2B%20BigInt-56cfe1)
 ![Zero Dependencies](https://img.shields.io/badge/Web%20App-Zero%20Dependencies-4ade80)
 ![License](https://img.shields.io/badge/License-MIT-ffd166)
@@ -37,6 +38,7 @@ Visualización fractal, generación de animaciones GIF y laboratorio web interac
 | [`Q_p.py`](Q_p.py) | Generador original de *wallpapers* fractales de alta resolución de $\mathbb{P}^1(\mathbb{Q}_p)$ en PNG (`matplotlib` + `numpy`). |
 | [`Qp_dynamics.py`](Qp_dynamics.py) | Animador CLI en Python con aritmética proyectiva exacta, **14 dinámicas curadas**, compilador AST seguro para fórmulas libres (`--expr`), exportación a GIF optimizado y suite de verificación matemática (`--verify-only`). |
 | [`webapp/`](webapp/) | **Laboratorio web interactivo** en HTML5 Canvas a 60 FPS con aritmética exacta `BigInt`, editor de fórmulas en vivo con parámetros `a, b, c`, zoom/paneo, inspector de órbitas y cambio instantáneo de esquemas de color y densidad. **Sin dependencias ni paso de compilación.** |
+| [`cpp/`](cpp/) | **Aplicación nativa de alto rendimiento en C++20 + OpenGL** (pool de hilos `std::thread`, aritmética exacta `__uint128_t` / `uint64_t` mod $p^M$, ejecutable 100 % estático): hasta **1.5 millones de puntos**, **modos Eulerianos** (cuencas con separación acumulador/drenante multi-escala y brillo adaptativo al zoom + tiempos de escape / Julia) y hasta **512 iteraciones**. |
 | [`docs/MATHEMATICS.md`](docs/MATHEMATICS.md) | Notas matemáticas detalladas: partición ultramétrica, dígitos balanceados, inmersión de Teichmüller, inversión exacta de círculos y análisis de las familias dinámicas. |
 
 ---
@@ -87,6 +89,11 @@ Q_p/
 │   ├── renderer.js                           # Renderizador Canvas HiDPI, cámara e inspector
 │   ├── app.js                                # Estado reactivo, controles y atajos
 │   └── README.md                             # Guía técnica del subproyecto web
+├── cpp/                                      # App nativa C++20 + OpenGL (hasta 1.5M+ pts)
+│   ├── src/                                  # Motor multihilo, parser, Mandelbrot, shaders y Win32
+│   ├── CMakeLists.txt
+│   ├── build.bat                             # Compilación 1-clic 100% estática en Windows
+│   └── README.md                             # Benchmarks y guía del subproyecto C++
 ├── padic_wallpaper_p3.png                    # Ejemplos PNG generados con Q_p.py
 ├── padic_wallpaper_p7.png
 └── padic_dynamics_*.gif                      # Galería de GIFs de ejemplo (p = 5 y p = 7)
@@ -199,6 +206,31 @@ python Qp_dynamics.py --expr "(z^2 + p)/(z^2 - 1)" --p 5 --iters 6
 - En **Newton parametrizado** `(z^2 + a)/(b*z + c)`, desliza `a` entre `1`, `-1`, `4` y `5` para observar cuándo las raíces existen en $\mathbb{Z}_5$ (por el lema de Hensel) o se disuelven hacia $\infty$.
 - Prueba `1/z` con el esquema **3 Regiones (`|z|<1, =1, >1`)** para ver el intercambio exacto entre el disco dorado $|z|_p < 1$ y el bosque turquesa $|z|_p > 1$.
 - En **Familia cuadrática** `z^2 + a*z + b`, mueve `b` de `-1` (basílica `0 ↔ -1`) a `0`, `1`, `2` y `5`.
+
+---
+
+## Aplicación nativa C++20 + OpenGL (`cpp/`)
+
+Pensada para explorar millones de puntos exactos en $\mathbb{P}^1(\mathbb{Q}_p)$ sin dependencias de runtime ni instalación:
+
+- **3 modos visuales instantáneos** (selector **Modo visual** o teclas **`1` / `2` / `3`**), activos tanto en **Dinámica f(z)** como en el panel derecho de **Mandelbrot z²+c**:
+  - **`1` · Lagrangiano (movimiento):** animación GPU con interpolación polar/Bézier en *vertex shader* y estelas (`3..32` iteraciones).
+  - **`2` · Euleriano: Cuencas de atracción:** colorea cada punto inicial $z_0$ por su cuenca atractora, ciclo indiferente o destino en $\infty$ (distinguiendo $\infty$ atractor vs. indiferente). Separa los **discos y subdiscos acumuladores** (tonos cálidos/vivos) de los **drenantes** (tonos fríos índigo/azul-acero) mediante la **profundidad ultramétrica de retorno** $D_{\text{ret}}(z_0)$, con tamaño, brillo y separación multi-escala **adaptativos al zoom en tiempo real**.
+  - **`3` · Euleriano: Tiempos de escape (Julia):** rampa logarítmica *Inferno* para $\tau(z_0)$ en mapas de mala reducción (como `(z^2-z)/p` o **`-1/p²`** en Mandelbrot), destacando en oro-blanco los puntos que permanecen acotados.
+- **Iteraciones extendidas (`16..512` en Euleriano):** permiten revelar ciclos indiferentes de período largo (p. ej., `294` mod $7^4$ en $z^2 + 4905475$ para $p = 7$). Incluye parada temprana en puntos fijos exactos y **15 presets** (con **Newton cúbico `(2*z^3 + a)/(3*z^2)`**).
+- **Rendimiento medido (24 hilos, GCC 16.1.0 `-O3 -march=native -static`):**
+  - `140,625 pts` (`p = 5`): Lagrangiano 7 pasos **`54.1 ms`** · Cuencas 48 it. **`58.1 ms`** · Cuencas 256 it. **`291.2 ms`** · Escape 256 it. **`3.2 ms`**.
+  - `703,125 pts` (`p = 5`): Cuencas 48 it. **`304.0 ms`** · Escape 64 it. **`14.0 ms`**.
+  - Mandelbrot `p = 7` Masivo (`132,055` parámetros): **`43.7 ms`**.
+
+```bat
+cd cpp
+build.bat
+test_engine.exe
+qp_lab.exe
+```
+
+Consulta todos los detalles y benchmarks en [`cpp/README.md`](cpp/README.md) y la derivación matemática del modo Euleriano en la [sección 9 de `docs/MATHEMATICS.md`](docs/MATHEMATICS.md).
 
 ---
 

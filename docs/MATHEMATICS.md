@@ -202,3 +202,53 @@ Para representar $\mathbb{P}^1(\mathbb{Q}_2)$ sin caer en las singularidades ant
 1. **Árbol de Bruhat–Tits $3$-regular ($\mathcal{T}_2$):** cada vértice del árbol tiene grado $p + 1 = 3$ y puede embeberse simétricamente en el **disco hiperbólico de Poincaré**; el conjunto de Cantor $\mathbb{P}^1(\mathbb{Q}_2) = \partial\mathcal{T}_2$ aparece entonces como su frontera ideal con simetría diedral perfecta.
 2. **Partición ternaria de primer nivel + subdiscos gemelos:** separar $\{0, 1, \infty\}$ a $120^\circ$ en la raíz y subdividir cada disco recursivamente en **dos subdiscos hermanos lado a lado** (correspondientes a los dígitos $\{0, 1\}$), abandonando la estructura de "núcleo + anillo orbital".
 
+---
+
+## 9. Visualización Euleriana: cuencas, recurrencia multi-escala y tiempos de escape
+
+Además del seguimiento animado de órbitas, la versión nativa en C++20 + OpenGL (`cpp/`) incorpora una lectura **Euleriana** de $\mathbb{P}^1(\mathbb{Q}_p)$: en lugar de mover cada bola, se colorea su posición inicial $z_0$ según el destino o la velocidad de escape de su órbita $\{f^n(z_0)\}_{n=0}^{N}$.
+
+### 9.1 Enfoque Lagrangiano vs. Euleriano
+
+- **Lagrangiano (movimiento):** sigue la posición $f^n(z_0)$ a través de los pasos discretos $n = 0, 1, \dots, N$ (ideal para observar contracciones, inversiones, rotaciones y cizalla ultramétrica).
+- **Euleriano (mapa estático sobre el dominio):** mantiene fijo cada punto $z_0 \in \mathbb{P}^1(\mathbb{Q}_p)$ y proyecta en color el comportamiento asintótico o el tiempo de escape hasta $N \le 512$ iteraciones, habilitando *zoom* y paneo instantáneos sobre hasta **1.5 millones de puntos**.
+
+### 9.2 Cuencas de atracción, ciclos indiferentes y el punto en $\infty$
+
+En contraste con $\mathbb{C}$ —donde las fronteras entre cuencas de Newton o del conjunto de Julia cuadrático suelen ser curvas fractales entrelazadas—, la desigualdad ultramétrica hace que las bolas abiertas de $\mathbb{P}^1(\mathbb{Q}_p)$ se mapeen rígidamente o se contraigan como bloques completos:
+
+- **Ciclos atractores en $\mathbb{Z}_p$:** se detectan mediante la distancia cordal $p$-ádica exacta en coordenadas homogéneas,
+  $$v_p\bigl(\rho([X_1:Y_1], [X_2:Y_2])\bigr) = v_p(X_1 Y_2 - X_2 Y_1) \quad \bigl(\text{normalizados con } \min(v_p(X_i), v_p(Y_i)) = 0\bigr),$$
+  confirmando contracción real (evitando falsos positivos con ciclos indiferentes). Cada cuenca se identifica de forma canónica por el menor residuo $\bmod p^3$ del ciclo y se sombrea según su velocidad de convergencia.
+- **Comportamiento en $\infty$:** se decide en $O(1)$ evaluando un punto de prueba $1/p^2$ cerca de $\infty$. Si $|f(1/p^2)|_p > p^2$, el punto $\infty$ actúa como atractor (p. ej. en $z^2 - 1$, pintado en azul oceánico); de lo contrario se trata como un punto fijo indiferente en $\infty$ (p. ej. en el método de Newton $\frac{z^2+1}{2z}$, donde los discos de $\mathbb{Z}_p$ que drenan a $\infty$ se tiñen de índigo-violáceo y los del bosque $\infty$ en azul-cian profundo).
+- **Ciclos indiferentes en $\mathbb{Z}_p$:** para órbitas que no se contraen (como los discos $\pm 2$ en $z^2 - 1$ o el caso $z^2 + 4905475$ en $p = 7$, donde $c \equiv 1 \bmod 7$), se calcula el pre-período exacto $\mu_p$, el período $k_p$ y el residuo mínimo $\bmod p$.
+
+Ejemplos contrastantes frente a $\mathbb{C}$:
+- **Newton cuadrático** $\frac{z^2+1}{2z}$ en $p = 5$: exactamente **2 cuencas atractoras** ($1 + 5\mathbb{Z}_5$ y $-1 + 5\mathbb{Z}_5$), mientras que $0 + 5\mathbb{Z}_5$, $\pm 2 + 5\mathbb{Z}_5$ y $|z|_5 > 1$ terminan en $\infty$ indiferente.
+- **Newton cúbico** $\frac{2z^3+1}{3z^2}$ en $p = 7$: exactamente **3 cuencas atractoras** correspondientes a las tres raíces cúbicas de la unidad en $\mathbb{Z}_7$.
+- **Basílica** $z^2 - 1$ en $p = 5$: **1 cuenca atractora** (el 2-ciclo $\{0, -1\}$, que captura a los discos $0, +1, -1$), los discos $\pm 2$ quedan en un ciclo indiferente, y todo $|z|_5 > 1$ escapa al atractor en $\infty$.
+
+### 9.3 Profundidad ultramétrica de retorno y contraste multi-escala
+
+Para distinguir visualmente los discos (y subdiscos anidados) que **acumulan puntos** frente a los que **los drenan hacia otros discos**, se define la **profundidad ultramétrica de retorno** hasta el horizonte $N$:
+
+$$D_{\text{ret}}(z_0) \;=\; \max_{1 \le n \le N} \; v_p\bigl(\rho(f^n(z_0), z_0)\bigr)$$
+
+*(ajustada por $v_p(1/z_0)$ cuando $z_0$ pertenece al bosque $\infty$).*
+
+- **$D_{\text{ret}}(z_0) = 0$ (disco drenante):** en $N$ pasos la órbita nunca regresa ni siquiera al mismo disco de radio $1$ ($\bmod p$). En los ciclos indiferentes de $\mathbb{Z}_p$ coincide con pre-período $\mu_p \ge 1$ y se colorea en tonos fríos (índigo / azul-acero).
+- **$D_{\text{ret}}(z_0) \ge 1$ (disco acumulador):** la órbita vuelve al disco inicial al menos $\bmod p$, o incluso $\bmod p^d$ si $D_{\text{ret}}(z_0) \ge d$. Los discos indiferentes recurrentes ($\mu_p = 0$) usan una paleta cálida/viva bien separada de los tonos fríos.
+- **Separación adaptativa al zoom en GPU:** al acercarse a subdiscos de tamaño $p^{-d}$, el *vertex shader* calcula en tiempo real la escala visible `uZoomDepth` y compara $D_{\text{ret}}(z_0)$ contra dicha profundidad, resaltando los núcleos que siguen acumulando a esa escala y atenuando hacia tonos fríos los anillos que drenan hacia afuera.
+
+Al aumentar el horizonte $N$ hasta **$512$ iteraciones** aparecen ciclos de período largo que eran invisibles con $N$ pequeño: por ejemplo, en $z^2 + 4905475$ ($p = 7$), el período $\bmod 7^4$ dentro del disco $5 + 7\mathbb{Z}_7$ es **$294$**, por lo que al pasar de $N = 64$ a $N = 320$ surgen subdiscos con $D_{\text{ret}} \ge 4$.
+
+### 9.4 Tiempos de escape, conjuntos de Julia de Cantor y precisión finita
+
+Para funciones con **mala reducción** —como $\frac{z^2 - z}{p}$ o la familia cuadrática $z^2 - \frac{1}{p^2}$—, el conjunto de Julia $\mathcal{J}(f)$ es no vacío y tiene estructura de Cantor. El modo de tiempos de escape calcula el primer paso
+
+$$\tau(z_0) \;=\; \min\bigl\{1 \le n \le N : |f^n(z_0)|_p > 1\bigr\}$$
+
+*(o el primer incremento de $v_p(1/z)$ cuando $z_0$ inicia en $\infty$),* coloreado con una rampa logarítmica *Inferno* ($\log_2(1+\tau)$) mientras los puntos que permanecen acotados brillan en oro-blanco.
+
+Un fenómeno numérico instructivo aparece en los **puntos fijos repulsores** de $z^2 - \frac{1}{p^2}$: como $|f'(z)|_p = |2z|_p = p$, cada iteración amplifica un error de redondeo en un factor $p$ y **consume exactamente 1 dígito $p$-ádico de precisión**. En `uint64_t` con $p = 5$ (`mod 5²⁶`), un punto fijo repulsor exacto levantado por Hensel sobrevive **`25` de los `26` dígitos** antes de que el truncamiento modular lo expulse a $\infty$.
+

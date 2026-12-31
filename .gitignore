@@ -24,6 +24,10 @@ padic_lab_*.png
 padic_dynamics_custom_*.gif
 galeria_*/
 
+# Binarios compilados C++
+cpp/build/
+cpp/*.exe
+
 # Opcional: descomenta las siguientes líneas si no deseas versionar imágenes ni GIFs generados
 # *.gif
 # *.png
